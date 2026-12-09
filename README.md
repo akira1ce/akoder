@@ -1,6 +1,6 @@
 # Akoder
 
-Akoder 是本地 AI 编程工作台。选一个工作目录，使用自己的 DeepSeek API Key 发起任务。每个任务有独立的 Pi 会话，切换任务时其他任务可以继续运行。写入前会展示实际补丁，确认后才应用。
+Akoder 是本地 AI 编程工作台。选一个工作目录，使用自己配置的模型发起任务。每个任务有独立的 Pi 会话，切换任务时其他任务可以继续运行。写入前会展示实际补丁，确认后才应用。
 
 ## 运行
 
@@ -11,7 +11,11 @@ npm install
 npm run dev
 ```
 
-从右上角进入设置页并配置 DeepSeek API Key，再从左侧添加工作区。点击工作区右侧的 `+` 新建会话。密钥通过 Electron 的系统密钥存储加密。Agent 读取的相关文件内容会随上下文发送给 DeepSeek。
+从右上角进入设置页，添加模型供应商并填写名称、Base URL、API Key、接口格式和模型 ID。支持 OpenAI Chat Completions、OpenAI Responses 和 Anthropic Messages。接入 DeepSeek 中转时，填写中转站提供的 Base URL、接口格式和模型 ID。中转站需要支持流式回复和工具调用。
+
+从左侧添加工作区，点击工作区右侧的 `+` 新建会话。输入区的模型菜单按供应商分组，选择的模型随会话保存。Agent 读取的相关文件内容会随上下文发送到所选模型的接口地址。
+
+配置保存在 Electron 应用数据目录的 `settings.json`，供应商存为 `providers` 数组。API Key 通过 Electron 的系统密钥存储加密。已有的 DeepSeek 密钥会迁移到 DeepSeek 官方供应商。
 
 文件搜索使用 ripgrep。Pi SDK 会查找本机的 `rg`，需要时将它安装到应用的数据目录。
 

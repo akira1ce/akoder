@@ -6,10 +6,11 @@ const workbench: WorkbenchApi = {
   addWorkspace: () => ipcRenderer.invoke("workbench:addWorkspace"),
   createTask: (workspace) => ipcRenderer.invoke("workbench:createTask", workspace),
   getTask: (id) => ipcRenderer.invoke("workbench:getTask", id),
+  setTaskModel: (id, model) => ipcRenderer.invoke("workbench:setTaskModel", id, model),
   runTask: (id, prompt) => ipcRenderer.invoke("workbench:runTask", id, prompt),
   cancelTask: (id) => ipcRenderer.invoke("workbench:cancelTask", id),
   replyToApproval: (id, approvalId, approved) => ipcRenderer.invoke("workbench:replyToApproval", id, approvalId, approved),
-  saveApiKey: (key) => ipcRenderer.invoke("workbench:saveApiKey", key),
+  saveProvider: (provider) => ipcRenderer.invoke("workbench:saveProvider", provider),
   onTaskUpdate: (listener) => {
     const receive = (_event: IpcRendererEvent, task: TaskView) => listener(task)
     ipcRenderer.on("workbench:taskUpdate", receive)

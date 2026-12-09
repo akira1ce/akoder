@@ -1,8 +1,16 @@
 import { create } from "zustand"
-import type { ModelStatus } from "../../shared/workbench.ts"
+import type { ProviderView } from "../../shared/providers.ts"
 
-export const useSettings = create<{ model: ModelStatus | null }>()(() => ({ model: null }))
+export const useSettings = create<{ providers: ProviderView[] }>()(() => ({ providers: [] }))
 
-export function setModel(model: ModelStatus) {
-  useSettings.setState({ model })
+export function setProviders(providers: ProviderView[]) {
+  useSettings.setState({ providers })
+}
+
+export function upsertProvider(provider: ProviderView) {
+  useSettings.setState(({ providers }) => ({
+    providers: providers.some((item) => item.id === provider.id)
+      ? providers.map((item) => (item.id === provider.id ? provider : item))
+      : [...providers, provider],
+  }))
 }

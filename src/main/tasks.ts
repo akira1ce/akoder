@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "node:crypto"
 import { mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path"
-import type { Api, Model } from "@earendil-works/pi-ai"
 import {
   createAgentSession,
   DefaultResourceLoader,
@@ -11,9 +10,13 @@ import {
   type ModelRuntime,
 } from "@earendil-works/pi-coding-agent"
 import type { Activity, Approval, TaskSummary, TaskView, Workspace } from "../shared/workbench.ts"
+import type { ModelRef } from "../shared/providers.ts"
 import { createFileTools } from "./file-tools.ts"
+import { legacyDeepSeekModel, parseModelRef, type Providers } from "./providers.ts"
 
 type Message = AgentSession["messages"][number]
+type TaskModels = Pick<Providers, "defaultModel" | "getModel">
+type ResolvedModel = NonNullable<ReturnType<TaskModels["getModel"]>>
 type PendingApproval = {
   request: Approval
   decision: Promise<boolean>
@@ -24,8 +27,11 @@ interface Task {
   id: string
   workspace: string
   createdAt: number
+  model: ModelRef | null
   history: SessionManager
   session?: AgentSession
+  runtime?: ModelRuntime
+  savingModel?: boolean
   controller?: AbortController
   run?: Promise<void>
   pending?: PendingApproval
@@ -47,7 +53,12 @@ function activity(messages: readonly Message[]): Activity[] {
   for (const [index, message] of messages.entries()) {
     if (message.role === "user" || message.role === "assistant") {
       const text = textOf(message.content)
-      if (text) entries.push({ id: `message-${index}`, role: message.role, text })
+      if (text) {
+        const id = `message-${index}`
+        entries.push(message.role === "user" ? { id, role: "user", text } : {
+          id, role: "assistant", text, modelId: message.model,
+        })
+      }
     }
     if (message.role === "assistant") {
       for (const block of message.content) {
@@ -88,25 +99,23 @@ function workspaceSummary(path: string): Workspace {
 export class Tasks {
   private readonly directory: string
   private readonly workspaceDirectory: string
-  private readonly runtime: ModelRuntime
-  private readonly model: Model<Api>
+  private readonly models: TaskModels
   private readonly notify: (task: TaskView) => void
   private readonly records = new Map<string, Task>()
   private readonly registeredWorkspaces = new Set<string>()
 
-  private constructor(directory: string, runtime: ModelRuntime, model: Model<Api>, notify: (task: TaskView) => void) {
+  private constructor(directory: string, models: TaskModels, notify: (task: TaskView) => void) {
     this.directory = directory
     this.workspaceDirectory = join(dirname(directory), "workspaces")
-    this.runtime = runtime
-    this.model = model
+    this.models = models
     this.notify = notify
   }
 
-  static async open(storage: string, runtime: ModelRuntime, model: Model<Api>, notify: (task: TaskView) => void) {
+  static async open(storage: string, models: TaskModels, notify: (task: TaskView) => void) {
     await mkdir(storage, { recursive: true, mode: 0o700 })
     const directory = join(await realpath(storage), "tasks")
     await mkdir(directory, { recursive: true, mode: 0o700 })
-    const tasks = new Tasks(directory, runtime, model, notify)
+    const tasks = new Tasks(directory, models, notify)
     await mkdir(tasks.workspaceDirectory, { recursive: true, mode: 0o700 })
     for (const entry of await readdir(tasks.workspaceDirectory, { withFileTypes: true })) {
       if (!entry.isFile() || !entry.name.endsWith(".json")) continue
@@ -122,11 +131,11 @@ export class Tasks {
       if (!entry.isDirectory() || !/^[0-9a-f-]{36}$/.test(entry.name)) continue
       const file = join(directory, entry.name, "task.json")
       try {
-        const { workspace, createdAt } = JSON.parse(await readFile(file, "utf8"))
+        const { workspace, createdAt, model } = JSON.parse(await readFile(file, "utf8"))
         if (typeof workspace !== "string" || !isAbsolute(workspace) || !Number.isFinite(createdAt)) {
           throw new Error("无效的任务记录")
         }
-        tasks.add(entry.name, workspace, createdAt)
+        tasks.add(entry.name, workspace, createdAt, model == null ? model : parseModelRef(model))
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn("无法打开任务记录", entry.name)
       }
@@ -134,10 +143,16 @@ export class Tasks {
     return tasks
   }
 
-  private add(id: string, workspace: string, createdAt: number): Task {
+  private add(id: string, workspace: string, createdAt: number, model: ModelRef | null | undefined): Task {
+    const history = SessionManager.continueRecent(workspace, join(this.directory, id, "session"))
+    if (model === undefined) {
+      const context = history.buildSessionContext()
+      model = context.model
+        ? { providerId: context.model.provider, modelId: context.model.modelId }
+        : context.messages.length ? legacyDeepSeekModel : this.models.defaultModel()
+    }
     const task: Task = {
-      id, workspace, createdAt, error: null, revision: 0, writing: false,
-      history: SessionManager.continueRecent(workspace, join(this.directory, id, "session")),
+      id, workspace, createdAt, model, history, error: null, revision: 0, writing: false,
     }
     this.records.set(id, task)
     return task
@@ -185,16 +200,27 @@ export class Tasks {
     if (workspace !== path) throw new Error("工作目录的位置已变化，请重新选择")
     const id = randomUUID()
     const createdAt = Date.now()
+    const model = this.models.defaultModel()
     const directory = join(this.directory, id)
     await mkdir(directory, { mode: 0o700 })
     try {
-      const temporary = join(directory, "task.tmp")
-      await writeFile(temporary, JSON.stringify({ workspace, createdAt }), { flag: "wx", mode: 0o600 })
-      await rename(temporary, join(directory, "task.json"))
-      return this.view(this.add(id, workspace, createdAt))
+      await this.saveRecord({ id, workspace, createdAt }, model)
+      return this.view(this.add(id, workspace, createdAt, model))
     } catch (error) {
       await rm(directory, { recursive: true, force: true })
       throw error
+    }
+  }
+
+  private async saveRecord({ id, workspace, createdAt }: Pick<Task, "id" | "workspace" | "createdAt">, model: ModelRef | null) {
+    const file = join(this.directory, id, "task.json")
+    const temporary = `${file}.${randomUUID()}.tmp`
+    try {
+      await writeFile(temporary, JSON.stringify({ workspace, createdAt, model }), { flag: "wx", mode: 0o600 })
+      await rename(temporary, file)
+    } catch (cause) {
+      await rm(temporary, { force: true })
+      throw cause
     }
   }
 
@@ -231,6 +257,7 @@ export class Tasks {
     const messages = this.messages(task)
     return {
       ...this.summary(task, messages),
+      model: task.model,
       revision: task.revision,
       entries: activity(task.partial && messages.at(-1) !== task.partial ? [...messages, task.partial] : messages),
       approval: task.pending?.request ?? null,
@@ -242,15 +269,41 @@ export class Tasks {
     return this.view(this.record(id))
   }
 
+  async setModel(id: string, model: ModelRef): Promise<TaskView> {
+    const task = this.record(id)
+    if (task.controller) throw new Error("任务运行期间无法切换模型")
+    if (task.savingModel) throw new Error("正在保存模型选择")
+    if (!this.models.getModel(model)) throw new Error("这个模型不可用，请重新选择")
+    if (task.model?.providerId === model.providerId && task.model.modelId === model.modelId) return this.view(task)
+
+    task.savingModel = true
+    try {
+      await this.saveRecord(task, model)
+      task.model = model
+      return this.publish(task)
+    } finally {
+      task.savingModel = false
+    }
+  }
+
   private publish(task: Task) {
     clearTimeout(task.timer)
     task.timer = undefined
     task.revision += 1
-    this.notify(this.view(task))
+    const view = this.view(task)
+    this.notify(view)
+    return view
   }
 
-  private async session(task: Task): Promise<AgentSession> {
-    if (task.session) return task.session
+  private async session(task: Task, { runtime, model }: ResolvedModel): Promise<AgentSession> {
+    if (task.session && task.runtime === runtime) {
+      const current = task.session.model
+      if (current?.id !== model.id || current.provider !== model.provider) await task.session.setModel(model)
+      return task.session
+    }
+    task.session?.dispose()
+    task.session = undefined
+    task.runtime = undefined
     const settingsManager = SettingsManager.inMemory({}, { projectTrusted: false })
     const agentDir = join(this.directory, task.id, "pi")
     const resourceLoader = new DefaultResourceLoader({
@@ -260,7 +313,7 @@ export class Tasks {
     await resourceLoader.reload()
     const customTools = createFileTools(task.workspace, (change, signal) => this.approve(task, change, signal))
     const { session } = await createAgentSession({
-      cwd: task.workspace, agentDir, modelRuntime: this.runtime, model: this.model,
+      cwd: task.workspace, agentDir, modelRuntime: runtime, model,
       sessionManager: task.history, settingsManager, resourceLoader,
       tools: customTools.map((tool) => tool.name), customTools,
     })
@@ -270,6 +323,7 @@ export class Tasks {
       task.timer ??= setTimeout(() => this.publish(task), 32)
     })
     task.session = session
+    task.runtime = runtime
     return session
   }
 
@@ -278,18 +332,22 @@ export class Tasks {
     const prompt = input.trim()
     if (!prompt) throw new Error("请输入任务内容")
     if (task.controller) throw new Error("这个任务还在运行")
+    if (task.savingModel) throw new Error("正在保存模型选择")
+    if (!task.model) throw new Error("请选择本会话使用的模型")
+    const model = this.models.getModel(task.model)
+    if (!model) throw new Error("当前模型不可用，请重新选择")
     const controller = new AbortController()
     task.controller = controller
     task.error = null
-    task.run = this.run(task, prompt, controller.signal)
+    task.run = this.run(task, prompt, model, controller.signal)
     this.publish(task)
   }
 
-  private async run(task: Task, prompt: string, signal: AbortSignal) {
+  private async run(task: Task, prompt: string, model: ResolvedModel, signal: AbortSignal) {
     try {
       this.checkWorkspace(task.workspace)
       if (await realpath(task.workspace) !== task.workspace) throw new Error("工作目录的位置已变化，请重新选择")
-      const session = await this.session(task)
+      const session = await this.session(task, model)
       if (signal.aborted) return
       await session.prompt(prompt)
       const last = session.messages.at(-1)

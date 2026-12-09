@@ -3,7 +3,7 @@ import { MemoryRouter, Navigate, Route, Routes } from "react-router"
 import type { WorkbenchApi } from "../shared/workbench.ts"
 import { errorText } from "./error-text.ts"
 import { SettingsPage } from "./settings/page.tsx"
-import { setModel } from "./settings/store.ts"
+import { setProviders } from "./settings/store.ts"
 import { WorkbenchPage } from "./workbench/page.tsx"
 import { workbenchActions } from "./workbench/store.ts"
 
@@ -27,7 +27,7 @@ export function App({ api }: { api?: WorkbenchApi }) {
         if (!mounted) return
 
         workbenchActions.load(state)
-        setModel(state.model)
+        setProviders(state.providers)
         setStartup({ kind: "ready" })
       } catch (cause) {
         if (mounted) setStartup({ kind: "error", message: errorText(cause, "无法打开工作台。") })

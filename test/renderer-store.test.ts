@@ -14,7 +14,8 @@ const first: TaskView = {
   createdAt: 1,
   revision: 4,
   status: "running",
-  entries: [{ id: "reply", role: "assistant", text: "最新回复" }],
+  model: { providerId: "fixture", modelId: "latest" },
+  entries: [{ id: "reply", role: "assistant", text: "最新回复", modelId: "latest" }],
   approval: null,
   error: null,
 }

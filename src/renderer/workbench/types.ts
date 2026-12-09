@@ -2,6 +2,6 @@ export type Selection = { kind: "session"; id: string } | { kind: "workspace"; p
 
 export interface Draft {
   text: string
-  pending: "send" | "cancel" | null
+  pending: "send" | "cancel" | "model" | null
   error: string | null
 }

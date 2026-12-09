@@ -1,13 +1,7 @@
-import { randomUUID } from "node:crypto"
-import { readFile, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { InMemoryCredentialStore, InMemoryModelsStore } from "@earendil-works/pi-ai"
 import { app, BrowserWindow, dialog, ipcMain, safeStorage } from "electron"
-import type { ModelStatus } from "../shared/workbench.ts"
 
-const provider = "deepseek"
-const modelId = "deepseek-flash"
 let window: BrowserWindow | undefined
 
 function openWindow() {
@@ -52,40 +46,16 @@ function text(value: unknown): string {
 async function start() {
   const storage = app.getPath("userData")
   process.env.PI_CODING_AGENT_DIR = join(storage, "pi")
-  const [{ ModelRuntime }, { Tasks }] = await Promise.all([
-    import("@earendil-works/pi-coding-agent"),
+  const [{ Providers, parseModelRef }, { Tasks }] = await Promise.all([
+    import("./providers.ts"),
     import("./tasks.ts"),
   ])
-  const keyFile = join(storage, "deepseek.key")
-  const runtime = await ModelRuntime.create({
-    credentials: new InMemoryCredentialStore(),
-    modelsStore: new InMemoryModelsStore(),
-    modelsPath: null,
-    refreshOnCreate: false,
-  })
-  const model = runtime.getModel(provider, modelId)
-  if (!model) throw new Error("找不到 DeepSeek 模型配置")
-
-  const stored = await readFile(keyFile).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error
-    return null
-  })
-  let configured = false
-  if (stored && safeStorage.isEncryptionAvailable()) {
-    try {
-      await runtime.setRuntimeApiKey(provider, safeStorage.decryptString(stored))
-      configured = true
-    } catch {
-      // A key copied from another account needs to be entered again.
-    }
-  }
-
-  const status = (): ModelStatus => ({ name: "DeepSeek", modelId, configured })
-  const tasks = await Tasks.open(storage, runtime, model, (task) => {
+  const providers = await Providers.open(storage, safeStorage)
+  const tasks = await Tasks.open(storage, providers, (task) => {
     const contents = window?.webContents
     if (contents && !contents.isDestroyed()) contents.send("workbench:taskUpdate", task)
   })
-  handle("getState", () => ({ workspaces: tasks.listWorkspaces(), tasks: tasks.list(), model: status() }))
+  handle("getState", () => ({ workspaces: tasks.listWorkspaces(), tasks: tasks.list(), providers: providers.list() }))
   handle("addWorkspace", async () => {
     const desktop = window
     if (!desktop) return null
@@ -98,35 +68,15 @@ async function start() {
     return tasks.create(workspace)
   })
   handle("getTask", (id) => tasks.get(text(id)))
-  handle("runTask", (id, prompt) => {
-    if (!configured) throw new Error("请先设置 DeepSeek API Key")
-    tasks.start(text(id), text(prompt))
-  })
+  handle("setTaskModel", (id, model) => tasks.setModel(text(id), parseModelRef(model)))
+  handle("runTask", (id, prompt) => tasks.start(text(id), text(prompt)))
   handle("cancelTask", (id) => tasks.cancel(text(id)))
   handle("replyToApproval", (id, approvalId, approved) => {
     if (typeof approved !== "boolean") throw new Error("无效的审批结果")
     tasks.reply(text(id), text(approvalId), approved)
   })
 
-  let savingKey = false
-  handle("saveApiKey", async (value) => {
-    const key = text(value)
-    if (/\s/u.test(key) || key.length > 2048) throw new Error("API Key 格式无效")
-    if (!safeStorage.isEncryptionAvailable()) throw new Error("系统密钥存储不可用")
-    if (savingKey) throw new Error("正在保存 API Key")
-    savingKey = true
-    const temporary = `${keyFile}.${randomUUID()}`
-    try {
-      await writeFile(temporary, safeStorage.encryptString(key), { flag: "wx", mode: 0o600 })
-      await rename(temporary, keyFile)
-      await runtime.setRuntimeApiKey(provider, key)
-      configured = true
-      return status()
-    } finally {
-      savingKey = false
-      await rm(temporary, { force: true })
-    }
-  })
+  handle("saveProvider", (value) => providers.save(value))
 
   app.once("before-quit", (event) => {
     event.preventDefault()

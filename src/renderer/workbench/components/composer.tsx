@@ -1,23 +1,45 @@
 import { ArrowUp, CornerDownLeft, Square } from "lucide-react"
 import { Link } from "react-router"
+import type { ModelRef } from "../../../shared/providers.ts"
 import type { WorkbenchApi } from "../../../shared/workbench.ts"
 import { errorText } from "../../error-text.ts"
+import { useSettings } from "../../settings/store.ts"
 import { emptyDraft } from "../constant.ts"
 import { useWorkbench, workbenchActions } from "../store.ts"
+import { ModelPicker } from "./model-picker.tsx"
 
 interface ComposerProps {
   api: WorkbenchApi
   taskId: string | null
-  configured: boolean
 }
 
-export function Composer({ api, taskId, configured }: ComposerProps) {
+export function Composer({ api, taskId }: ComposerProps) {
   const status = useWorkbench((state) => taskId ? state.views[taskId]?.status : undefined)
+  const model = useWorkbench((state) => taskId ? state.views[taskId]?.model ?? null : null)
+  const providers = useSettings((state) => state.providers)
   const active = status === "running" || status === "waiting"
   const draft = useWorkbench((state) => taskId ? state.drafts[taskId] ?? emptyDraft : emptyDraft)
+  const hasProviders = providers.some((item) => item.configured)
+  const provider = providers.find((item) => item.configured && item.id === model?.providerId)
+  const selected = provider?.models.find((item) => item.id === model?.modelId)
+  const modelLabel = provider && selected ? `${selected.name} · ${provider.name}`
+    : model ? `${model.modelId}（不可用）` : "选择模型"
   const canEdit = Boolean(status)
-  const canSend = canEdit && configured && !active && !draft.pending && Boolean(draft.text.trim())
+  const canSend = canEdit && Boolean(selected) && !active && !draft.pending && Boolean(draft.text.trim())
   const actionLabel = active ? "停止任务" : "发送指令"
+
+  async function chooseModel(value: ModelRef) {
+    if (!taskId || active || draft.pending) return
+
+    workbenchActions.updateDraft(taskId, { pending: "model", error: null })
+    try {
+      workbenchActions.receiveTask(await api.setTaskModel(taskId, value))
+    } catch (cause) {
+      workbenchActions.updateDraft(taskId, { error: errorText(cause, "无法切换模型。") })
+    } finally {
+      workbenchActions.updateDraft(taskId, { pending: null })
+    }
+  }
 
   async function submit(action: "send" | "cancel") {
     if (!taskId || draft.pending || (action === "send" ? !canSend : !active)) return
@@ -61,14 +83,17 @@ export function Composer({ api, taskId, configured }: ComposerProps) {
         />
         {draft.error && <p role="alert" className="px-4 pb-2 text-sm text-danger wrap-anywhere">{draft.error}</p>}
         <div className="flex min-h-11 items-center gap-2 px-3 pb-2">
-          {canEdit && !configured ? (
-            <Link to="/settings" className="rounded-md px-1 py-1 text-xs font-medium text-ink hover:bg-accent-soft">设置 API Key 后发送</Link>
-          ) : canEdit ? (
-            <p className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted">
-              <CornerDownLeft size={14} className="hidden shrink-0 sm:block" />
-              <span>Enter 发送<span className="hidden sm:inline"> · Shift + Enter 换行</span></span>
+          {canEdit && (hasProviders ? (
+            <ModelPicker providers={providers} value={model} label={modelLabel} disabled={active || Boolean(draft.pending)} onChange={(value) => { void chooseModel(value) }} />
+          ) : (
+            <Link to="/settings" className="rounded-md px-2 py-1.5 text-xs font-medium text-ink hover:bg-accent-soft">配置模型供应商</Link>
+          ))}
+          {selected && (
+            <p className="hidden min-w-0 items-center gap-1.5 px-1 text-xs text-muted sm:flex">
+              <CornerDownLeft size={14} className="shrink-0" />
+              <span className="truncate">Enter 发送 · Shift + Enter 换行</span>
             </p>
-          ) : null}
+          )}
           <button
             type={active ? "button" : "submit"}
             aria-label={actionLabel}

@@ -25,10 +25,17 @@ async function fixture() {
     modelsPath: null,
     refreshOnCreate: false,
   })
-  const faux = fauxProvider()
+  const faux = fauxProvider({ models: [{ id: "fixture-small" }, { id: "vendor/model:free" }] })
   runtime.registerNativeProvider(faux.provider)
   const listeners = new Set<(task: TaskView) => void>()
-  const open = () => Tasks.open(storage, runtime, faux.getModel(), (task) => {
+  const models = {
+    defaultModel: () => ({ providerId: faux.provider.id, modelId: faux.getModel().id }),
+    getModel: ({ providerId, modelId }: { providerId: string; modelId: string }) => {
+      const model = runtime.getModel(providerId, modelId)
+      return model ? { runtime, model } : undefined
+    },
+  }
+  const open = () => Tasks.open(storage, models, (task) => {
     for (const listener of listeners) listener(task)
   })
   const tasks = await open()
@@ -81,6 +88,45 @@ test("a background task can finish and restore while another task is running", a
     assert.ok(restored.get(second.id).entries.some((item) => item.text === "Second answer"))
   } finally {
     releaseFirst.resolve()
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a session keeps its selected model across turns and restart without losing its history", async () => {
+  const { root, faux, tasks, open, until, createTask } = await fixture()
+  const selected = { providerId: faux.provider.id, modelId: "vendor/model:free" }
+  try {
+    faux.setResponses([
+      fauxAssistantMessage("First answer"),
+      (context, _options, _state, model) => {
+        assert.equal(model.id, "vendor/model:free")
+        assert.ok(context.messages.some((message) => message.role === "assistant"
+          && message.content.some((item) => item.type === "text" && item.text === "First answer")))
+        return fauxAssistantMessage("Second answer")
+      },
+    ])
+    const first = await createTask()
+    const second = await createTask()
+    const firstFinished = until((task) => task.id === first.id && task.status !== "running")
+    tasks.start(first.id, "First question")
+    await firstFinished
+
+    const chosen = await tasks.setModel(first.id, selected)
+    assert.deepEqual(chosen.model, selected)
+    assert.equal(tasks.get(second.id).model?.modelId, "fixture-small")
+    const secondFinished = until((task) => task.id === first.id && task.status !== "running")
+    tasks.start(first.id, "Second question")
+    const finished = await secondFinished
+    assert.equal(finished.error, null)
+    assert.ok(finished.entries.some((item) => item.text === "Second answer"))
+
+    const reopened = await open()
+    assert.deepEqual(reopened.get(first.id).model, selected)
+    assert.deepEqual(reopened.get(first.id).entries.map((item) => item.text), [
+      "First question", "First answer", "Second question", "Second answer",
+    ])
+  } finally {
     await tasks.close()
     await rm(root, { recursive: true, force: true })
   }

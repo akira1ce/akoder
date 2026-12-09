@@ -1,3 +1,5 @@
+import type { ModelRef, ProviderView, SaveProviderInput } from "./providers.ts"
+
 export type TaskStatus = "idle" | "running" | "waiting" | "error"
 
 export interface Workspace {
@@ -14,7 +16,8 @@ export interface TaskSummary {
 }
 
 export type Activity =
-  | { id: string; role: "user" | "assistant"; text: string }
+  | { id: string; role: "user"; text: string }
+  | { id: string; role: "assistant"; text: string; modelId: string }
   | {
       id: string
       role: "tool"
@@ -31,26 +34,22 @@ export interface Approval {
 }
 
 export interface TaskView extends TaskSummary {
+  model: ModelRef | null
   revision: number
   entries: Activity[]
   approval: Approval | null
   error: string | null
 }
 
-export interface ModelStatus {
-  name: "DeepSeek"
-  modelId: string
-  configured: boolean
-}
-
 export interface WorkbenchApi {
-  getState(): Promise<{ workspaces: Workspace[]; tasks: TaskSummary[]; model: ModelStatus }>
+  getState(): Promise<{ workspaces: Workspace[]; tasks: TaskSummary[]; providers: ProviderView[] }>
   addWorkspace(): Promise<Workspace | null>
   createTask(workspace: string): Promise<TaskView>
   getTask(taskId: string): Promise<TaskView>
+  setTaskModel(taskId: string, model: ModelRef): Promise<TaskView>
   runTask(taskId: string, prompt: string): Promise<void>
   cancelTask(taskId: string): Promise<void>
   replyToApproval(taskId: string, approvalId: string, approved: boolean): Promise<void>
-  saveApiKey(key: string): Promise<ModelStatus>
+  saveProvider(provider: SaveProviderInput): Promise<ProviderView>
   onTaskUpdate(listener: (task: TaskView) => void): () => void
 }

@@ -1,12 +1,9 @@
-import { FolderOpen, KeyRound } from "lucide-react"
+import { FolderOpen, Settings } from "lucide-react"
 import { Link } from "react-router"
-import type { ModelStatus, TaskSummary } from "../../../shared/workbench.ts"
+import type { TaskSummary } from "../../../shared/workbench.ts"
 import { taskStatus } from "../constant.ts"
 
-export function WorkbenchHeader({ task, model }: {
-  task: TaskSummary | undefined
-  model: ModelStatus | null
-}) {
+export function WorkbenchHeader({ task }: { task: TaskSummary | undefined }) {
   const status = task && taskStatus[task.status]
 
   return (
@@ -28,17 +25,9 @@ export function WorkbenchHeader({ task, model }: {
           </div>
         )}
       </div>
-      <Link
-        to="/settings"
-        className="button button-quiet min-h-8 gap-1.5 px-2 font-medium"
-        title="设置 DeepSeek API Key"
-        aria-label={`DeepSeek 设置${model ? (model.configured ? "，API Key 已配置" : "，API Key 未配置") : ""}`}
-      >
-        <KeyRound size={14} className="shrink-0 text-muted" />
-        <span className="flex items-center gap-2 max-sm:flex-col max-sm:items-start max-sm:gap-0">
-          <span>DeepSeek</span>
-          {model && <span className={`text-[11px] ${model.configured ? "text-positive" : "text-muted"}`}>{model.configured ? "已配置" : "未配置"}</span>}
-        </span>
+      <Link to="/settings" className="button button-quiet min-h-8 gap-1.5 px-2 font-medium">
+        <Settings size={15} className="text-muted" />
+        设置
       </Link>
     </header>
   )

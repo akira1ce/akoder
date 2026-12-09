@@ -2,7 +2,6 @@ import { FolderPlus, Plus } from "lucide-react"
 import { useRef, useState } from "react"
 import type { WorkbenchApi } from "../../shared/workbench.ts"
 import { errorText } from "../error-text.ts"
-import { useSettings } from "../settings/store.ts"
 import { Composer } from "./components/composer.tsx"
 import { TaskConversation } from "./components/task-conversation.tsx"
 import { WorkbenchHeader } from "./components/workbench-header.tsx"
@@ -15,7 +14,6 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   const sidebar = useRef<WorkspaceSidebarHandle>(null)
   const selection = useWorkbench((state) => state.selection)
   const taskId = selection?.kind === "session" ? selection.id : null
-  const model = useSettings((state) => state.model)
   const task = useWorkbench((state) => state.tasks.find((item) => item.id === taskId))
   const workspacePath = selection?.kind === "workspace" ? selection.path : task?.workspace
   const workspace = useWorkbench((state) => state.workspaces.find((item) => item.path === workspacePath))
@@ -69,7 +67,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
         createTask={(path) => { void createTask(path) }}
       />
       <main className="flex min-h-0 min-w-0 flex-col">
-        <WorkbenchHeader task={task} model={model} />
+        <WorkbenchHeader task={task} />
         {createError && (
           <div className="shrink-0 px-4 pt-3 sm:px-7">
             <p role="alert" className="content-width rounded-xl border border-line bg-danger-soft p-3 text-sm text-danger wrap-anywhere">{createError}</p>
@@ -88,7 +86,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
             </div>
           </div>
         )}
-        <Composer api={api} taskId={taskId} configured={model?.configured ?? false} />
+        <Composer api={api} taskId={taskId} />
       </main>
     </div>
   )

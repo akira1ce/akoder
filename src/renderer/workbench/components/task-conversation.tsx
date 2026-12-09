@@ -119,7 +119,7 @@ export function TaskConversation({ api, taskId }: TaskConversationProps) {
               <ol aria-label="任务对话" className="flex flex-col gap-4 sm:gap-5">
                 {task.entries.map((item) => item.role === "tool" ? <ToolResult key={item.id} item={item} /> : (
                   <li key={item.id} className={item.role === "user" ? "ml-auto max-w-[88%] rounded-2xl bg-surface px-4 py-2.5" : "min-w-0"}>
-                    <p className={item.role === "user" ? "sr-only" : "mb-1 text-xs font-medium text-muted"}>{item.role === "user" ? "你" : "DeepSeek"}</p>
+                    <p className={item.role === "user" ? "sr-only" : "mb-1 truncate text-xs font-medium text-muted"}>{item.role === "user" ? "你" : item.modelId || "助手"}</p>
                     <p className="text-sm leading-7 whitespace-pre-wrap wrap-anywhere">{item.text || "正在回复…"}</p>
                   </li>
                 ))}
