@@ -1,0 +1,392 @@
+import { isUtf8 } from "node:buffer"
+import { spawn } from "node:child_process"
+import { randomUUID } from "node:crypto"
+import { accessSync, closeSync, constants, fchmodSync, linkSync, lstatSync, mkdirSync, openSync, realpathSync, renameSync, rmSync, writeFileSync, type BigIntStats } from "node:fs"
+import { access, open, readdir, stat } from "node:fs/promises"
+import { basename, dirname, isAbsolute, join, matchesGlob, relative, resolve, sep } from "node:path"
+import {
+  createEditToolDefinition,
+  createFindToolDefinition,
+  createGrepToolDefinition,
+  createLsToolDefinition,
+  createReadToolDefinition,
+  createWriteToolDefinition,
+  DEFAULT_MAX_BYTES,
+  defineTool,
+  detectSupportedImageMimeTypeFromFile,
+  truncateLine,
+  type GrepToolDetails,
+  type ToolDefinition,
+} from "@earendil-works/pi-coding-agent"
+import { createTwoFilesPatch, FILE_HEADERS_ONLY } from "diff"
+
+type FileChange = { path: string; patch: string }
+
+type RipgrepText = { text?: string; bytes?: string }
+
+const searchOptions = [
+  "--no-config", "--no-follow", "--hidden", "--no-ignore-parent", "--no-ignore-global", "--no-ignore-exclude", "--no-require-git",
+]
+const gitExclusions = ["--iglob", "!.git", "--iglob", "!**/.git/**"]
+
+async function ripgrepPath(): Promise<string> {
+  // Use the pinned Pi SDK's installer so fresh installations still acquire ripgrep on demand.
+  const moduleUrl = new URL("./utils/tools-manager.js", import.meta.resolve("@earendil-works/pi-coding-agent"))
+  const { ensureTool }: { ensureTool(name: "rg"): Promise<string | null> } = await import(moduleUrl.href)
+  const executable = await ensureTool("rg")
+  if (!executable) throw new Error("找不到 ripgrep，也无法自动安装。")
+  return executable
+}
+
+async function* searchRecords(
+  executable: string, args: string[], cwd: string, separator: string, signal?: AbortSignal,
+) {
+  const child = spawn(executable, args, { cwd, signal, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] })
+  const completion = new Promise<number | Error | null>((done) => {
+    child.once("close", done)
+    child.once("error", done)
+  })
+  let stderr = ""
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+    stderr = (stderr + chunk).slice(0, 4096)
+  })
+  try {
+    let pending = ""
+    for await (const chunk of child.stdout.setEncoding("utf8")) {
+      pending += chunk
+      let next = pending.indexOf(separator)
+      while (next >= 0) {
+        yield pending.slice(0, next)
+        pending = pending.slice(next + 1)
+        next = pending.indexOf(separator)
+      }
+    }
+    if (pending) yield pending
+    const status = await completion
+    if (status instanceof Error) throw status
+    if (status !== 0 && status !== 1) throw new Error(stderr.trim() || "ripgrep 搜索失败。")
+  } finally {
+    if (child.exitCode === null && !child.killed) child.kill()
+    await completion
+  }
+}
+
+function rgText(field: RipgrepText | undefined): string {
+  return field?.text ?? (field?.bytes ? Buffer.from(field.bytes, "base64").toString("utf8") : "")
+}
+
+function isGitMetadata(name: string): boolean {
+  return name.toLowerCase() === ".git"
+}
+
+function hasCode(error: unknown, code: string): boolean {
+  return error instanceof Error && "code" in error && error.code === code
+}
+
+function identity(stats: BigIntStats | undefined): string | undefined {
+  return stats && `${stats.dev}:${stats.ino}`
+}
+
+function revision(stats: BigIntStats | undefined): string | undefined {
+  return stats && `${identity(stats)}:${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}`
+}
+
+function fileStat(path: string) {
+  return lstatSync(path, { bigint: true, throwIfNoEntry: false })
+}
+
+export function createFileTools(
+  workspace: string,
+  approve: (change: FileChange, signal: AbortSignal | undefined) => Promise<boolean>,
+): ToolDefinition[] {
+  function checkPath(path: string) {
+    const name = relative(workspace, path)
+    if (name === ".." || name.startsWith(`..${sep}`) || isAbsolute(name)) {
+      throw new Error("只能访问工作区内的文件。")
+    }
+    if (path.split(sep).some(isGitMetadata)) {
+      throw new Error("禁止访问 Git 元数据。")
+    }
+  }
+
+  function locate(path: string, allowMissing = false): { path: string; existing: string } {
+    checkPath(path)
+    let canonical: string
+    try {
+      canonical = realpathSync.native(path)
+    } catch (error) {
+      if (!allowMissing || path === workspace || !hasCode(error, "ENOENT") || fileStat(path)) throw error
+      const parent = locate(dirname(path), true)
+      return { path: join(parent.path, basename(path)), existing: parent.existing }
+    }
+    checkPath(canonical)
+    return { path: canonical, existing: canonical }
+  }
+
+  function regularFile(path: string): string {
+    const target = locate(path).path
+    if (!fileStat(target)?.isFile()) throw new Error("请选择普通文件。")
+    return target
+  }
+
+  async function scopedRipgrep(path: string, directory: boolean, signal?: AbortSignal): Promise<string> {
+    const executable = await ripgrepPath()
+    const original = fileStat(path)
+    // Ripgrep loads linked ignore files even when it skips links during the search.
+    const directories = directory ? [path] : []
+    while (directories.length) {
+      signal?.throwIfAborted()
+      const dir = locate(directories.pop()!).path
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        if (isGitMetadata(entry.name)) continue
+        const name = join(dir, entry.name)
+        if (entry.isDirectory()) directories.push(name)
+        if (!entry.isFile() && /^\.(?:gitignore|ignore|rgignore)$/i.test(entry.name)) regularFile(name)
+      }
+    }
+    signal?.throwIfAborted()
+    if (locate(path).path !== path || identity(fileStat(path)) !== identity(original)) {
+      throw new Error("搜索路径已变化。")
+    }
+    return executable
+  }
+
+  async function openFile(path: string) {
+    const handle = await open(regularFile(path), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    try {
+      if (!(await handle.stat()).isFile()) throw new Error("请选择普通文件。")
+      return handle
+    } catch (error) {
+      await handle.close()
+      throw error
+    }
+  }
+
+  async function readWorkspaceFile(path: string): Promise<Buffer> {
+    const handle = await openFile(path)
+    try {
+      return await handle.readFile()
+    } finally {
+      await handle.close()
+    }
+  }
+
+  async function snapshot(input: string, allowMissing: boolean) {
+    const { path, existing } = locate(input, allowMissing)
+    const stats = fileStat(path)
+    const parent = stats ? dirname(path) : existing
+    const parentStats = fileStat(parent)
+    if (!parentStats?.isDirectory() || (stats && !stats.isFile())) throw new Error("请选择普通文件。")
+    const data = stats ? await readWorkspaceFile(path) : Buffer.alloc(0)
+    if (!isUtf8(data) || data.includes(0)) throw new Error("只能修改 UTF-8 文本文件。")
+    return { path, stats, parent, parentStats, data }
+  }
+
+  async function applyChange(
+    input: string,
+    before: Awaited<ReturnType<typeof snapshot>>,
+    content: string,
+    signal: AbortSignal | undefined,
+  ) {
+    const { path, stats, parent, parentStats, data } = before
+    const after = Buffer.from(content)
+    if (after.includes(0)) throw new Error("只能修改 UTF-8 文本文件。")
+    const checkVersion = () => {
+      if (locate(input, true).path !== path || identity(fileStat(parent)) !== identity(parentStats) ||
+        revision(fileStat(path)) !== revision(stats)) {
+        throw new Error("文件或目录已变化，请重新生成预览。")
+      }
+    }
+    checkVersion()
+    if (stats && data.equals(after)) return
+    const name = relative(workspace, path).split(sep).join("/")
+    const headerPath = /[\r\n\t]/.test(name) ? JSON.stringify(name) : name
+    const patch = createTwoFilesPatch(stats ? headerPath : "/dev/null", headerPath, data.toString(), after.toString(),
+      undefined, undefined, { headerOptions: FILE_HEADERS_ONLY })
+    signal?.throwIfAborted()
+    if (!(await approve({ path: name, patch }, signal))) throw new Error("用户拒绝了这项修改。")
+    signal?.throwIfAborted()
+    checkVersion()
+    if (stats) accessSync(path, constants.W_OK)
+    const directory = dirname(path)
+    mkdirSync(directory, { recursive: true })
+    checkVersion()
+    const temp = join(directory, `.akoder-${randomUUID()}.tmp`)
+    const handle = openSync(temp, "wx", stats ? 0o600 : 0o666)
+    try {
+      try {
+        writeFileSync(handle, after)
+        if (stats) fchmodSync(handle, Number(stats.mode & 0o7777n))
+      } finally {
+        closeSync(handle)
+      }
+      signal?.throwIfAborted()
+      checkVersion()
+      if (stats) renameSync(temp, path)
+      else linkSync(temp, path)
+    } finally {
+      rmSync(temp, { force: true })
+    }
+  }
+
+  const read = createReadToolDefinition(workspace, {
+    operations: {
+      access: async (path) => access(regularFile(path), constants.R_OK),
+      readFile: readWorkspaceFile,
+      detectImageMimeType: async (path) => detectSupportedImageMimeTypeFromFile(regularFile(path)),
+      async *createReadStream(path) {
+        const handle = await openFile(path)
+        try {
+          const { size } = await handle.stat()
+          yield* handle.createReadStream({ end: size > 0 ? size - 1 : undefined, autoClose: false })
+        } finally {
+          await handle.close()
+        }
+      },
+    },
+  })
+  const write = createWriteToolDefinition(workspace)
+  const edit = createEditToolDefinition(workspace)
+  const grep = createGrepToolDefinition(workspace)
+  const find = createFindToolDefinition(workspace)
+  const ls = createLsToolDefinition(workspace, {
+    operations: {
+      exists: (path) => Boolean(fileStat(locate(path).path)),
+      stat: (path) => stat(locate(path).path),
+      readdir: (path) => readdir(locate(path).path),
+    },
+  })
+
+  function withScopedPath(tool: ToolDefinition, allowMissing = false): ToolDefinition {
+    return {
+      ...tool,
+      async execute(id, input, signal, onUpdate, ctx) {
+        signal?.throwIfAborted()
+        const args = input as { path?: string }
+        const target = locate(resolve(workspace, args.path || "."), allowMissing).path
+        return tool.execute(id, { ...args, path: "." }, signal, onUpdate, { ...ctx, cwd: target })
+      },
+    }
+  }
+
+  return [
+    withScopedPath(defineTool(read), true),
+    defineTool({
+      ...write,
+      execute(id, args, signal, onUpdate, ctx) {
+        const tool = createWriteToolDefinition(workspace, {
+          operations: {
+            // Pi calls mkdir before writeFile. Delay it until the patch is approved.
+            mkdir: async () => {},
+            writeFile: async (path, content) => applyChange(path, await snapshot(path, true), content, signal),
+          },
+        })
+        return tool.execute(id, args, signal, onUpdate, ctx)
+      },
+    }),
+    defineTool({
+      ...edit,
+      execute(id, args, signal, onUpdate, ctx) {
+        let before: Awaited<ReturnType<typeof snapshot>>
+        const tool = createEditToolDefinition(workspace, {
+          operations: {
+            access: async (path) => access(regularFile(path), constants.R_OK | constants.W_OK),
+            readFile: async (path) => {
+              before = await snapshot(path, false)
+              return before.data
+            },
+            writeFile: (path, content) => applyChange(path, before, content, signal),
+          },
+        })
+        return tool.execute(id, args, signal, onUpdate, ctx)
+      },
+    }),
+    defineTool({
+      ...grep,
+      async execute(_id, args, signal) {
+        signal?.throwIfAborted()
+        const target = locate(resolve(workspace, args.path || ".")).path
+        const stats = fileStat(target)
+        const directory = stats?.isDirectory() ?? false
+        if (!directory && !stats?.isFile()) throw new Error("请选择普通文件或文件夹。")
+        const executable = await scopedRipgrep(target, directory, signal)
+        const context = Math.max(0, Math.min(Math.floor(args.context ?? 0), Number.MAX_SAFE_INTEGER))
+        const limit = Math.max(1, Math.min(Math.floor(args.limit ?? 100), Number.MAX_SAFE_INTEGER))
+        const flags = [...searchOptions, "--json", "--line-number", "--context", String(context)]
+        if (args.ignoreCase) flags.push("--ignore-case")
+        if (args.literal) flags.push("--fixed-strings")
+        if (args.glob) flags.push("--glob", args.glob.replace(/^(!?)(?:\.\/)+/, "$1"))
+        flags.push(...gitExclusions, "--", args.pattern, directory ? "." : target)
+
+        const lines: string[] = []
+        const details: GrepToolDetails = {}
+        let bytes = 0
+        let matches = 0
+        let lastMatchPath = ""
+        let lastContextLine = 0
+        for await (const record of searchRecords(executable, flags, directory ? target : dirname(target), "\n", signal)) {
+          const event: { type: string; data: { path?: RipgrepText; lines?: RipgrepText; line_number: number } } = JSON.parse(record)
+          if (event.type !== "match" && event.type !== "context") continue
+          const path = rgText(event.data.path).replace(/^\.[/\\]/, "").split(sep).join("/")
+          const line = event.data.line_number
+          const match = event.type === "match"
+          if (match && matches === limit) details.matchLimitReached = limit
+          if (matches === limit && (path !== lastMatchPath || line > lastContextLine)) {
+            details.matchLimitReached = limit
+            break
+          }
+          const countedMatch = match && matches < limit
+          if (countedMatch) {
+            matches++
+            lastMatchPath = path
+            lastContextLine = line + context
+          }
+          const preview = truncateLine(rgText(event.data.lines).replace(/\r?\n$/, ""))
+          if (preview.wasTruncated) details.linesTruncated = true
+          const separator = countedMatch ? ":" : "-"
+          const row = `${directory ? path : basename(target)}${separator}${line}${separator} ${preview.text}`
+          bytes += Buffer.byteLength(row) + 1
+          if (bytes > DEFAULT_MAX_BYTES) {
+            lines.push("\n[已达到搜索输出上限。]")
+            break
+          }
+          lines.push(row)
+        }
+        if (details.matchLimitReached) lines.push(`\n[已达到 ${limit} 条匹配上限。]`)
+        return {
+          content: [{ type: "text" as const, text: lines.join("\n") || "No matches found" }],
+          details: Object.keys(details).length ? details : undefined,
+        }
+      },
+    }),
+    defineTool({
+      ...find,
+      async execute(id, args, signal, onUpdate, ctx) {
+        signal?.throwIfAborted()
+        const target = locate(resolve(workspace, args.path || ".")).path
+        const tool = createFindToolDefinition(workspace, {
+          operations: {
+            exists: (dir) => fileStat(dir)?.isDirectory() ?? false,
+            async glob(pattern, dir, { limit }) {
+              const executable = await scopedRipgrep(dir, true, signal)
+              const normalized = (sep === "\\" ? pattern.replaceAll("\\", "/") : pattern).replace(/^(?:\.\/)+/, "")
+              const ignoreCase = normalized === normalized.toLowerCase()
+              const paths: string[] = []
+              const flags = [...searchOptions, "--files", "--null", ...gitExclusions, "--", "."]
+              for await (const record of searchRecords(executable, flags, dir, "\0", signal)) {
+                const path = record.replace(/^\.[/\\]/, "")
+                const subject = isAbsolute(normalized) ? resolve(dir, path) : normalized.includes("/") ? path : basename(path)
+                if (!matchesGlob(ignoreCase ? subject.toLowerCase() : subject, normalized)) continue
+                paths.push(path)
+                if (paths.length >= limit) break
+              }
+              return paths
+            },
+          },
+        })
+        return tool.execute(id, { ...args, path: "." }, signal, onUpdate, { ...ctx, cwd: target })
+      },
+    }),
+    defineTool(ls),
+  ]
+}
