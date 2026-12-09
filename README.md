@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-在右上角配置 DeepSeek API Key，然后从左侧添加工作区。点击工作区右侧的 `+` 新建会话。密钥通过 Electron 的系统密钥存储加密。Agent 读取的相关文件内容会随上下文发送给 DeepSeek。
+从右上角进入设置页并配置 DeepSeek API Key，再从左侧添加工作区。点击工作区右侧的 `+` 新建会话。密钥通过 Electron 的系统密钥存储加密。Agent 读取的相关文件内容会随上下文发送给 DeepSeek。
 
 文件搜索使用 ripgrep。Pi SDK 会查找本机的 `rg`，需要时将它安装到应用的数据目录。
 
@@ -21,4 +21,4 @@ npm run build
 npm start
 ```
 
-Web 端在 [src/renderer](src/renderer)，使用 React、Tailwind CSS 和 Animate UI。任务列表、会话、输入框和密钥设置分别维护交互。Zustand 保存同步给多个组件的任务和模型状态。主进程在 [src/main](src/main) 嵌入 Pi SDK、管理会话和处理文件审批。
+Web 端在 [src/renderer](src/renderer)，使用 React、Tailwind CSS 和 Animate UI。MemoryRouter 管理工作台和设置两个页面。各自的组件和 Zustand store 放在 [workbench](src/renderer/workbench) 与 [settings](src/renderer/settings)。主进程在 [src/main](src/main) 嵌入 Pi SDK、管理会话和处理文件审批。

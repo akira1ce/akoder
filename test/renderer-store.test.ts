@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "node:test"
-import { useWorkbench, workbenchActions } from "../src/renderer/workbench-store.ts"
+import { useWorkbench, workbenchActions } from "../src/renderer/workbench/store.ts"
 import type { TaskView } from "../src/shared/workbench.ts"
 
 beforeEach(() => {
@@ -36,13 +36,12 @@ test("keeps streamed task status when the initial task list arrives afterward", 
   workbenchActions.load({
     workspaces: [{ path: "/work/a", name: "a" }],
     tasks: [{ id: "a", title: "任务 A", workspace: "/work/a", createdAt: 1, status: "idle" }],
-    model: { name: "DeepSeek", modelId: "deepseek-chat", configured: true },
   })
 
-  const { tasks, model } = useWorkbench.getState()
+  const { tasks, selection } = useWorkbench.getState()
   assert.equal(tasks.length, 1)
   assert.equal(tasks[0]?.status, "running")
-  assert.equal(model?.configured, true)
+  assert.deepEqual(selection, { kind: "session", id: "a" })
 })
 
 test("shows newly registered workspaces once even when they have no sessions", () => {
@@ -51,7 +50,6 @@ test("shows newly registered workspaces once even when they have no sessions", (
   workbenchActions.load({
     workspaces: [empty],
     tasks: [],
-    model: { name: "DeepSeek", modelId: "deepseek-flash", configured: true },
   })
   workbenchActions.receiveWorkspace(added)
   workbenchActions.receiveWorkspace(empty)
@@ -59,4 +57,21 @@ test("shows newly registered workspaces once even when they have no sessions", (
   const { workspaces, tasks } = useWorkbench.getState()
   assert.deepEqual(workspaces.map((item) => item.path).sort(), ["/work/another", "/work/empty"])
   assert.deepEqual(tasks, [])
+})
+
+test("retains the selected session and separate unsent drafts as session updates arrive", () => {
+  const second: TaskView = { ...first, id: "b", title: "会话 B", status: "idle", revision: 1 }
+  workbenchActions.receiveTask(first)
+  workbenchActions.receiveTask(second)
+  workbenchActions.select({ kind: "session", id: "a" })
+  workbenchActions.updateDraft("a", { text: "会话 A 草稿" })
+  workbenchActions.select({ kind: "session", id: "b" })
+  workbenchActions.updateDraft("b", { text: "会话 B 草稿" })
+  workbenchActions.receiveTask({ ...second, status: "waiting", revision: 2 })
+
+  const { selection, drafts, views } = useWorkbench.getState()
+  assert.deepEqual(selection, { kind: "session", id: "b" })
+  assert.equal(drafts.a?.text, "会话 A 草稿")
+  assert.equal(drafts.b?.text, "会话 B 草稿")
+  assert.equal(views.b?.status, "waiting")
 })

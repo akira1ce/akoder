@@ -1,53 +1,39 @@
 import { ArrowUp, CornerDownLeft, Square } from "lucide-react"
-import { useRef, useState } from "react"
-import type { WorkbenchApi } from "../shared/workbench.ts"
-import { errorText } from "./error-text.ts"
-import { useWorkbench } from "./workbench-store.ts"
+import { Link } from "react-router"
+import type { WorkbenchApi } from "../../../shared/workbench.ts"
+import { errorText } from "../../error-text.ts"
+import { emptyDraft } from "../constant.ts"
+import { useWorkbench, workbenchActions } from "../store.ts"
 
 interface ComposerProps {
-  api?: WorkbenchApi
+  api: WorkbenchApi
   taskId: string | null
   configured: boolean
-  openSettings(trigger: HTMLButtonElement, fallback: HTMLTextAreaElement | null): void
 }
 
-interface Draft {
-  text: string
-  pending: "send" | "cancel" | null
-  error: string | null
-}
-
-const emptyDraft: Draft = { text: "", pending: null, error: null }
-
-export function Composer({ api, taskId, configured, openSettings }: ComposerProps) {
-  const input = useRef<HTMLTextAreaElement>(null)
-  const [drafts, setDrafts] = useState<Partial<Record<string, Draft>>>({})
+export function Composer({ api, taskId, configured }: ComposerProps) {
   const status = useWorkbench((state) => taskId ? state.views[taskId]?.status : undefined)
   const active = status === "running" || status === "waiting"
-  const draft = (taskId && drafts[taskId]) || emptyDraft
-  const canEdit = Boolean(api && status)
+  const draft = useWorkbench((state) => taskId ? state.drafts[taskId] ?? emptyDraft : emptyDraft)
+  const canEdit = Boolean(status)
   const canSend = canEdit && configured && !active && !draft.pending && Boolean(draft.text.trim())
   const actionLabel = active ? "停止任务" : "发送指令"
 
-  function updateDraft(id: string, updates: Partial<Draft>) {
-    setDrafts((current) => ({ ...current, [id]: { ...(current[id] ?? emptyDraft), ...updates } }))
-  }
-
   async function submit(action: "send" | "cancel") {
-    if (!api || !taskId || draft.pending || (action === "send" ? !canSend : !active)) return
+    if (!taskId || draft.pending || (action === "send" ? !canSend : !active)) return
 
-    updateDraft(taskId, { pending: action, error: null })
+    workbenchActions.updateDraft(taskId, { pending: action, error: null })
     try {
       if (action === "send") {
         await api.runTask(taskId, draft.text.trim())
-        updateDraft(taskId, { text: "" })
+        workbenchActions.updateDraft(taskId, { text: "" })
       } else {
         await api.cancelTask(taskId)
       }
     } catch (cause) {
-      updateDraft(taskId, { error: errorText(cause, action === "send" ? "无法发送指令。" : "无法停止任务。") })
+      workbenchActions.updateDraft(taskId, { error: errorText(cause, action === "send" ? "无法发送指令。" : "无法停止任务。") })
     } finally {
-      updateDraft(taskId, { pending: null })
+      workbenchActions.updateDraft(taskId, { pending: null })
     }
   }
 
@@ -59,7 +45,6 @@ export function Composer({ api, taskId, configured, openSettings }: ComposerProp
         onSubmit={(event) => { event.preventDefault(); void submit("send") }}
       >
         <textarea
-          ref={input}
           aria-label="输入任务指令"
           rows={2}
           className="block w-full resize-none rounded-t-2xl px-4 pt-3 text-sm leading-6 outline-none placeholder:text-muted"
@@ -67,7 +52,7 @@ export function Composer({ api, taskId, configured, openSettings }: ComposerProp
           disabled={!canEdit}
           readOnly={draft.pending === "send"}
           value={draft.text}
-          onChange={(event) => { if (taskId) updateDraft(taskId, { text: event.target.value, error: null }) }}
+          onChange={(event) => { if (taskId) workbenchActions.updateDraft(taskId, { text: event.target.value, error: null }) }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || !canSend) return
             event.preventDefault()
@@ -77,7 +62,7 @@ export function Composer({ api, taskId, configured, openSettings }: ComposerProp
         {draft.error && <p role="alert" className="px-4 pb-2 text-sm text-danger wrap-anywhere">{draft.error}</p>}
         <div className="flex min-h-11 items-center gap-2 px-3 pb-2">
           {canEdit && !configured ? (
-            <button type="button" aria-haspopup="dialog" className="rounded-md px-1 py-1 text-xs font-medium text-ink hover:bg-accent-soft" onClick={(event) => openSettings(event.currentTarget, input.current)}>设置 API Key 后发送</button>
+            <Link to="/settings" className="rounded-md px-1 py-1 text-xs font-medium text-ink hover:bg-accent-soft">设置 API Key 后发送</Link>
           ) : canEdit ? (
             <p className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted">
               <CornerDownLeft size={14} className="hidden shrink-0 sm:block" />

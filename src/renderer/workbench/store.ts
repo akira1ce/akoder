@@ -1,23 +1,33 @@
 import { create } from "zustand"
-import type { ModelStatus, TaskSummary, TaskView, WorkbenchApi, Workspace } from "../shared/workbench.ts"
+import type { TaskSummary, TaskView, Workspace } from "../../shared/workbench.ts"
+import { emptyDraft } from "./constant.ts"
+import type { Draft, Selection } from "./types.ts"
 
 interface WorkbenchState {
   workspaces: Workspace[]
   tasks: TaskSummary[]
   views: Partial<Record<string, TaskView>>
-  model: ModelStatus | null
+  selection: Selection | null
+  drafts: Partial<Record<string, Draft>>
 }
 
-export const useWorkbench = create<WorkbenchState>()(() => ({ workspaces: [], tasks: [], views: {}, model: null }))
+export const useWorkbench = create<WorkbenchState>()(() => ({
+  workspaces: [], tasks: [], views: {}, selection: null, drafts: {},
+}))
 
 export const workbenchActions = {
-  load({ workspaces, tasks, model }: Awaited<ReturnType<WorkbenchApi["getState"]>>) {
+  load({ workspaces, tasks }: Pick<WorkbenchState, "workspaces" | "tasks">) {
     useWorkbench.setState((state) => {
       const byId = new Map(tasks.map((item) => [item.id, item]))
       for (const item of state.tasks) {
         if (state.views[item.id]) byId.set(item.id, item)
       }
-      return { workspaces, tasks: [...byId.values()].sort((a, b) => b.createdAt - a.createdAt), model }
+      const summaries = [...byId.values()].sort((a, b) => b.createdAt - a.createdAt)
+      const recent = summaries[0]
+      const workspace = workspaces[0]
+      const initial: Selection | null = recent ? { kind: "session", id: recent.id }
+        : workspace ? { kind: "workspace", path: workspace.path } : null
+      return { workspaces, tasks: summaries, selection: state.selection ?? initial }
     })
   },
   receiveWorkspace(workspace: Workspace) {
@@ -45,7 +55,12 @@ export const workbenchActions = {
       return { tasks, views: { ...state.views, [id]: task } }
     })
   },
-  setModel(model: ModelStatus) {
-    useWorkbench.setState({ model })
+  select(selection: Selection) {
+    useWorkbench.setState({ selection })
+  },
+  updateDraft(id: string, updates: Partial<Draft>) {
+    useWorkbench.setState((state) => ({
+      drafts: { ...state.drafts, [id]: { ...(state.drafts[id] ?? emptyDraft), ...updates } },
+    }))
   },
 }

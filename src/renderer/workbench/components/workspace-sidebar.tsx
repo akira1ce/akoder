@@ -1,9 +1,9 @@
 import * as Collapsible from "@animate-ui/react/primitives/radix-ui/collapsible"
 import { ChevronRight, FolderPlus, MessageSquare, Plus, Terminal } from "lucide-react"
 import { useImperativeHandle, useRef, useState, type Ref } from "react"
-import type { TaskSummary } from "../shared/workbench.ts"
-import { taskStatus } from "./task-status.ts"
-import { useWorkbench } from "./workbench-store.ts"
+import type { TaskSummary } from "../../../shared/workbench.ts"
+import { taskStatus } from "../constant.ts"
+import { useWorkbench } from "../store.ts"
 
 export interface WorkspaceSidebarHandle {
   reveal(path: string): void

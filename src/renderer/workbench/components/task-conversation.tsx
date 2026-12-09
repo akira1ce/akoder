@@ -1,28 +1,14 @@
 import * as Collapsible from "@animate-ui/react/primitives/radix-ui/collapsible"
 import { ChevronRight, FileDiff } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import type { Activity, Approval, WorkbenchApi } from "../shared/workbench.ts"
-import { errorText } from "./error-text.ts"
-import { useWorkbench, workbenchActions } from "./workbench-store.ts"
+import type { Activity, Approval, WorkbenchApi } from "../../../shared/workbench.ts"
+import { errorText } from "../../error-text.ts"
+import { toolName, toolStatus } from "../constant.ts"
+import { useWorkbench, workbenchActions } from "../store.ts"
 
 interface TaskConversationProps {
   api: WorkbenchApi
   taskId: string
-}
-
-const toolName = new Map([
-  ["read", "读取文件"],
-  ["write", "写入文件"],
-  ["edit", "编辑文件"],
-  ["grep", "搜索内容"],
-  ["find", "查找文件"],
-  ["ls", "列出目录"],
-])
-
-const toolStatus = {
-  running: { label: "进行中", color: "text-accent" },
-  done: { label: "完成", color: "text-positive" },
-  error: { label: "未完成", color: "text-danger" },
 }
 
 function ToolResult({ item }: { item: Extract<Activity, { role: "tool" }> }) {
