@@ -77,6 +77,7 @@ async function start() {
   })
 
   handle("saveProvider", (value) => providers.save(value))
+  handle("deleteProvider", (id) => providers.delete(text(id)))
 
   app.once("before-quit", (event) => {
     event.preventDefault()

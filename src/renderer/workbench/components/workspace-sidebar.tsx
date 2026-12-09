@@ -1,6 +1,7 @@
 import * as Collapsible from "@animate-ui/react/primitives/radix-ui/collapsible"
-import { ChevronRight, FolderPlus, MessageSquare, Plus, Terminal } from "lucide-react"
+import { ChevronRight, FolderPlus, MessageSquare, Plus, Settings, Terminal } from "lucide-react"
 import { useImperativeHandle, useRef, useState, type Ref } from "react"
+import { Link } from "react-router"
 import type { TaskSummary } from "../../../shared/workbench.ts"
 import { taskStatus } from "../constant.ts"
 import { useWorkbench } from "../store.ts"
@@ -54,7 +55,7 @@ export function WorkspaceSidebar({
 
   return (
     <aside className="flex min-h-0 min-w-0 flex-col border-b border-line bg-sidebar px-3 pt-2 sm:border-r sm:border-b-0 sm:pt-3">
-      <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-stretch sm:gap-2">
+      <div className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-stretch sm:gap-2">
         <div className="flex h-8 items-center gap-2 px-2">
           <Terminal size={17} className="shrink-0 text-muted" />
           <span className="text-sm font-semibold tracking-tight">Akoder</span>
@@ -125,6 +126,12 @@ export function WorkspaceSidebar({
           })}
         </ul>
       </nav>
+      <div className="mt-auto shrink-0 border-t border-line py-2">
+        <Link to="/settings" className="button button-quiet min-h-8 w-full justify-start px-2 font-medium hover:bg-accent-soft">
+          <Settings size={15} className="text-muted" />
+          设置
+        </Link>
+      </div>
     </aside>
   )
 }

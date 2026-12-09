@@ -1,9 +1,17 @@
+import * as Dialog from "@animate-ui/react/primitives/radix-ui/dialog"
 import * as Select from "@animate-ui/react/primitives/radix-ui/select"
 import { Check, ChevronDown, Plus, X } from "lucide-react"
-import { useRef, useState, type SubmitEvent } from "react"
-import { providerApis, type ProviderApi, type ProviderView, type SaveProviderInput } from "../../shared/providers.ts"
+import { useImperativeHandle, useRef, useState, type Ref, type SubmitEvent } from "react"
+import { providerApis, type ProviderApi, type ProviderView } from "../../shared/providers.ts"
+import type { WorkbenchApi } from "../../shared/workbench.ts"
+import { errorText } from "../error-text.ts"
+import { upsertProvider } from "./store.ts"
 
-export type ProviderSaveState = { kind: "idle" | "saving" | "saved" } | { kind: "error"; message: string }
+export interface ProviderEditorHandle {
+  open(trigger: HTMLButtonElement, provider?: ProviderView): void
+}
+
+type SaveState = { kind: "idle" | "saving" } | { kind: "error"; message: string }
 
 const apiLabels = {
   "openai-completions": "OpenAI Chat Completions",
@@ -29,21 +37,41 @@ function providerDraft(provider?: ProviderView) {
 }
 
 interface ProviderEditorProps {
-  provider?: ProviderView
-  saveState: ProviderSaveState
-  onEdit(): void
-  onSave(input: SaveProviderInput): Promise<ProviderView | null>
+  api: WorkbenchApi
+  ref: Ref<ProviderEditorHandle>
 }
 
-export function ProviderEditor({ provider, saveState, onEdit, onSave }: ProviderEditorProps) {
-  const [draft, setDraft] = useState(() => providerDraft(provider))
-  const nextRowId = useRef(draft.models.length)
+export function ProviderEditor({ api, ref }: ProviderEditorProps) {
+  const [selection, setSelection] = useState<{ provider?: ProviderView } | null>(null)
+  const [draft, setDraft] = useState(() => providerDraft())
+  const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" })
+  const nextRowId = useRef(0)
+  const origin = useRef<HTMLButtonElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const provider = selection?.provider
   const saving = saveState.kind === "saving"
   const keepsKey = provider?.configured && URL.parse(provider.baseUrl)?.origin === URL.parse(draft.baseUrl.trim())?.origin
 
+  useImperativeHandle(ref, () => ({
+    open(trigger, record) {
+      const initial = providerDraft(record)
+      origin.current = trigger
+      nextRowId.current = initial.models.length
+      setDraft(initial)
+      setSaveState({ kind: "idle" })
+      setSelection({ provider: record })
+    },
+  }), [])
+
+  function close() {
+    setSelection(null)
+    setDraft(providerDraft())
+    setSaveState({ kind: "idle" })
+  }
+
   function updateDraft(updates: Partial<typeof draft>) {
     setDraft((current) => ({ ...current, ...updates }))
-    onEdit()
+    if (saveState.kind === "error") setSaveState({ kind: "idle" })
   }
 
   function updateModel(rowId: number, field: "id" | "name", value: string) {
@@ -55,146 +83,166 @@ export function ProviderEditor({ provider, saveState, onEdit, onSave }: Provider
     if (saving) return
 
     const apiKey = draft.apiKey.trim()
-    const result = await onSave({
-      id: provider?.id,
-      name: draft.name.trim(),
-      baseUrl: draft.baseUrl.trim(),
-      api: draft.api,
-      ...(apiKey && { apiKey }),
-      models: draft.models.map((item) => ({ id: item.id.trim(), name: item.name.trim() || item.id.trim() })),
-    })
-    if (result) {
-      const saved = providerDraft(result)
-      nextRowId.current = saved.models.length
-      setDraft(saved)
+    setSaveState({ kind: "saving" })
+    try {
+      const saved = await api.saveProvider({
+        id: provider?.id,
+        name: draft.name.trim(),
+        baseUrl: draft.baseUrl.trim(),
+        api: draft.api,
+        ...(apiKey && { apiKey }),
+        models: draft.models.map((item) => ({ id: item.id.trim(), name: item.name.trim() || item.id.trim() })),
+      })
+      upsertProvider(saved)
+      close()
+    } catch (cause) {
+      setSaveState({ kind: "error", message: errorText(cause, "无法保存供应商。") })
     }
   }
 
   return (
-    <section aria-labelledby="provider-editor-title" className="min-w-0 rounded-xl border border-line p-4 sm:p-6">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="provider-editor-title" className="min-w-0 truncate text-base font-semibold" title={provider?.name}>
-          {provider?.name ?? "添加供应商"}
-        </h2>
-        {provider && <span className={`shrink-0 text-xs ${provider.configured ? "text-positive" : "text-muted"}`}>
-          {provider.configured ? "密钥已配置" : "未配置密钥"}
-        </span>}
-      </div>
-      <form className="mt-5" onSubmit={save}>
-        <fieldset disabled={saving} className="min-w-0 space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-              供应商名称
-              <input className={fieldClassName} value={draft.name} onChange={(event) => updateDraft({ name: event.target.value })} required />
-            </label>
-            <div className="grid min-w-0 gap-1.5">
-              <label htmlFor="provider-api" className="text-sm font-medium">API 格式</label>
-              <Select.Root value={draft.api} disabled={saving} onValueChange={(value) => {
-                const api = providerApis.find((item) => item === value)
-                if (api) updateDraft({ api })
-              }}>
-                <Select.Trigger id="provider-api" className={`${fieldClassName} flex items-center justify-between gap-2 text-left enabled:hover:bg-surface`}>
-                  <span className="truncate"><Select.Value>{apiLabels[draft.api]}</Select.Value></span>
-                  <Select.Icon asChild><ChevronDown size={15} className="shrink-0 text-muted" /></Select.Icon>
-                </Select.Trigger>
-                <Select.Portal>
-                  <Select.Content position="popper" align="start" sideOffset={4} className="z-20 min-w-(--radix-select-trigger-width) rounded-lg border border-line bg-canvas p-1 shadow-lg">
-                    <Select.Viewport>
-                      {providerApis.map((item) => (
-                        <Select.Item key={item} value={item} className="flex cursor-default items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm outline-none data-highlighted:bg-surface">
-                          <Select.ItemText>{apiLabels[item]}</Select.ItemText>
-                          <Select.ItemIndicator><Check size={14} /></Select.ItemIndicator>
-                        </Select.Item>
-                      ))}
-                    </Select.Viewport>
-                  </Select.Content>
-                </Select.Portal>
-              </Select.Root>
-            </div>
+    <Dialog.Root open={selection !== null} onOpenChange={(next) => { if (!next && !saving) close() }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-20 bg-ink/30" />
+        <Dialog.Content
+          aria-modal="true"
+          className="fixed inset-0 z-30 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-xl border border-line bg-canvas p-4 shadow-xl sm:p-6"
+          onPointerDownOutside={(event) => event.preventDefault()}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            nameInput.current?.focus()
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (nameInput.current?.isConnected) return
+            origin.current?.focus()
+            origin.current = null
+          }}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <Dialog.Title className="text-base font-semibold">{provider ? "编辑供应商" : "添加供应商"}</Dialog.Title>
+            {provider && <span className={`shrink-0 text-xs ${provider.configured ? "text-positive" : "text-muted"}`}>
+              {provider.configured ? "密钥已配置" : "未配置密钥"}
+            </span>}
           </div>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Base URL
-            <input
-              type="url"
-              spellCheck={false}
-              className={`${fieldClassName} font-mono`}
-              placeholder="https://api.example.com/v1"
-              value={draft.baseUrl}
-              onChange={(event) => updateDraft({ baseUrl: event.target.value })}
-              required
-            />
-          </label>
-          <div className="grid gap-1.5">
-            <label htmlFor="provider-api-key" className="text-sm font-medium">API Key</label>
-            <input
-              id="provider-api-key"
-              type="password"
-              aria-describedby={provider?.configured ? "provider-key-hint" : undefined}
-              autoCapitalize="none"
-              autoComplete="off"
-              spellCheck={false}
-              className={`${fieldClassName} font-mono`}
-              value={draft.apiKey}
-              onChange={(event) => updateDraft({ apiKey: event.target.value })}
-              required={!keepsKey}
-            />
-            {provider?.configured && <p id="provider-key-hint" className="text-xs leading-5 text-muted">
-              {keepsKey ? "留空保留已保存的密钥。" : "更改服务器地址后，请重新输入 API Key。"}
-            </p>}
-          </div>
-          <div className="space-y-2 border-t border-line pt-4">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="text-sm font-semibold">模型</h3>
-              <button type="button" className="button button-quiet min-h-8 px-2 text-xs" onClick={() => {
-                const rowId = nextRowId.current++
-                updateDraft({ models: [...draft.models, { rowId, id: "", name: "" }] })
-              }}>
-                <Plus size={14} /> 添加模型
-              </button>
-            </div>
-            <div aria-hidden="true" className={`${modelColumns} text-xs text-muted`}>
-              <span>模型 ID</span>
-              <span>显示名称（可选）</span>
-            </div>
-            <ul className="space-y-2">
-              {draft.models.map((item, index) => (
-                <li key={item.rowId} className={modelColumns}>
-                  <input
-                    aria-label={`模型 ${index + 1} ID`}
-                    className={`${fieldClassName} font-mono`}
-                    spellCheck={false}
-                    value={item.id}
-                    onChange={(event) => updateModel(item.rowId, "id", event.target.value)}
-                    required
-                  />
-                  <input
-                    aria-label={`模型 ${index + 1} 显示名称（可选）`}
-                    className={fieldClassName}
-                    placeholder="默认使用模型 ID"
-                    value={item.name}
-                    onChange={(event) => updateModel(item.rowId, "name", event.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="button button-quiet size-8 min-h-0 p-0 text-muted"
-                    aria-label={`移除模型 ${index + 1}`}
-                    title="移除模型"
-                    disabled={draft.models.length === 1}
-                    onClick={() => updateDraft({ models: draft.models.filter((model) => model.rowId !== item.rowId) })}
-                  >
-                    <X size={15} />
+          <Dialog.Description className="sr-only">设置供应商的连接信息和可用模型。</Dialog.Description>
+          <form className="mt-5" onSubmit={save}>
+            <fieldset disabled={saving} className="min-w-0 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+                  供应商名称
+                  <input ref={nameInput} className={fieldClassName} value={draft.name} onChange={(event) => updateDraft({ name: event.target.value })} required />
+                </label>
+                <div className="grid min-w-0 gap-1.5">
+                  <label htmlFor="provider-api" className="text-sm font-medium">API 格式</label>
+                  <Select.Root value={draft.api} disabled={saving} onValueChange={(value) => {
+                    const api = providerApis.find((item) => item === value)
+                    if (api) updateDraft({ api })
+                  }}>
+                    <Select.Trigger id="provider-api" className={`${fieldClassName} flex items-center justify-between gap-2 text-left enabled:hover:bg-surface`}>
+                      <span className="truncate"><Select.Value>{apiLabels[draft.api]}</Select.Value></span>
+                      <Select.Icon asChild><ChevronDown size={15} className="shrink-0 text-muted" /></Select.Icon>
+                    </Select.Trigger>
+                    <Select.Portal>
+                      <Select.Content position="popper" align="start" sideOffset={4} className="z-50 min-w-(--radix-select-trigger-width) rounded-lg border border-line bg-canvas p-1 shadow-lg">
+                        <Select.Viewport>
+                          {providerApis.map((item) => (
+                            <Select.Item key={item} value={item} className="flex cursor-default items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm outline-none data-highlighted:bg-surface">
+                              <Select.ItemText>{apiLabels[item]}</Select.ItemText>
+                              <Select.ItemIndicator><Check size={14} /></Select.ItemIndicator>
+                            </Select.Item>
+                          ))}
+                        </Select.Viewport>
+                      </Select.Content>
+                    </Select.Portal>
+                  </Select.Root>
+                </div>
+              </div>
+              <label className="grid gap-1.5 text-sm font-medium">
+                Base URL
+                <input
+                  type="url"
+                  spellCheck={false}
+                  className={`${fieldClassName} font-mono`}
+                  placeholder="https://api.example.com/v1"
+                  value={draft.baseUrl}
+                  onChange={(event) => updateDraft({ baseUrl: event.target.value })}
+                  required
+                />
+              </label>
+              <div className="grid gap-1.5">
+                <label htmlFor="provider-api-key" className="text-sm font-medium">API Key</label>
+                <input
+                  id="provider-api-key"
+                  type="password"
+                  aria-describedby={provider?.configured ? "provider-key-hint" : undefined}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className={`${fieldClassName} font-mono`}
+                  value={draft.apiKey}
+                  onChange={(event) => updateDraft({ apiKey: event.target.value })}
+                  required={!keepsKey}
+                />
+                {provider?.configured && <p id="provider-key-hint" className="text-xs leading-5 text-muted">
+                  {keepsKey ? "留空保留已保存的密钥。" : "更改服务器地址后，请重新输入 API Key。"}
+                </p>}
+              </div>
+              <div className="space-y-2 border-t border-line pt-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-semibold">模型</h3>
+                  <button type="button" className="button button-quiet min-h-8 px-2 text-xs" onClick={() => {
+                    const rowId = nextRowId.current++
+                    updateDraft({ models: [...draft.models, { rowId, id: "", name: "" }] })
+                  }}>
+                    <Plus size={14} /> 添加模型
                   </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </fieldset>
-        {saveState.kind === "error" && <p role="alert" className="mt-4 text-sm text-danger wrap-anywhere">{saveState.message}</p>}
-        <div className="mt-5 flex items-center justify-end gap-3 border-t border-line pt-4">
-          <span role="status" className="text-xs text-positive">{saveState.kind === "saved" ? "已保存" : ""}</span>
-          <button type="submit" className="button button-primary" disabled={saving}>{saving ? "保存中…" : "保存供应商"}</button>
-        </div>
-      </form>
-    </section>
+                </div>
+                <div aria-hidden="true" className={`${modelColumns} text-xs text-muted`}>
+                  <span>模型 ID</span>
+                  <span>显示名称（可选）</span>
+                </div>
+                <ul className="space-y-2">
+                  {draft.models.map((item, index) => (
+                    <li key={item.rowId} className={modelColumns}>
+                      <input
+                        aria-label={`模型 ${index + 1} ID`}
+                        className={`${fieldClassName} font-mono`}
+                        spellCheck={false}
+                        value={item.id}
+                        onChange={(event) => updateModel(item.rowId, "id", event.target.value)}
+                        required
+                      />
+                      <input
+                        aria-label={`模型 ${index + 1} 显示名称（可选）`}
+                        className={fieldClassName}
+                        placeholder="默认使用模型 ID"
+                        value={item.name}
+                        onChange={(event) => updateModel(item.rowId, "name", event.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="button button-quiet size-8 min-h-0 p-0 text-muted"
+                        aria-label={`移除模型 ${index + 1}`}
+                        title="移除模型"
+                        disabled={draft.models.length === 1}
+                        onClick={() => updateDraft({ models: draft.models.filter((model) => model.rowId !== item.rowId) })}
+                      >
+                        <X size={15} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </fieldset>
+            {saveState.kind === "error" && <p role="alert" className="mt-4 text-sm text-danger wrap-anywhere">{saveState.message}</p>}
+            <div className="mt-5 flex items-center justify-end gap-3 border-t border-line pt-4">
+              <Dialog.Close type="button" className="button button-secondary" disabled={saving}>取消</Dialog.Close>
+              <button type="submit" className="button button-primary" disabled={saving}>{saving ? "保存中…" : "保存供应商"}</button>
+            </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }

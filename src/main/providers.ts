@@ -224,6 +224,10 @@ export class Providers {
     if (input.id !== undefined && !previous) throw new Error("找不到这个供应商")
 
     const config: StoredProvider = parseProvider(input, previous?.config.id ?? randomUUID())
+    const name = config.name.normalize().toLowerCase()
+    if (this.entries.some(({ config: item }) => item.id !== config.id && item.name.normalize().toLowerCase() === name)) {
+      throw new Error("供应商名称已存在")
+    }
     const providedKey = input.apiKey === undefined || input.apiKey === "" ? null : parseKey(input.apiKey)
     const current = previous?.config
     const sameOrigin = current && new URL(current.baseUrl).origin === new URL(config.baseUrl).origin
@@ -239,6 +243,20 @@ export class Providers {
       await this.persist(entries)
       this.entries = entries
       return view(entry)
+    } finally {
+      this.saving = false
+    }
+  }
+
+  async delete(id: string): Promise<void> {
+    if (this.saving) throw new Error("正在保存供应商")
+    const entries = this.entries.filter((item) => item.config.id !== id)
+    if (entries.length === this.entries.length) return
+
+    this.saving = true
+    try {
+      await this.persist(entries)
+      this.entries = entries
     } finally {
       this.saving = false
     }

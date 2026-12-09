@@ -51,5 +51,6 @@ export interface WorkbenchApi {
   cancelTask(taskId: string): Promise<void>
   replyToApproval(taskId: string, approvalId: string, approved: boolean): Promise<void>
   saveProvider(provider: SaveProviderInput): Promise<ProviderView>
+  deleteProvider(providerId: string): Promise<void>
   onTaskUpdate(listener: (task: TaskView) => void): () => void
 }

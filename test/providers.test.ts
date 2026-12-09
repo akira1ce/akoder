@@ -78,6 +78,32 @@ test("rejects unsupported APIs, invalid base URLs, and duplicate model IDs", asy
   assert.deepEqual(providers.list(), [])
 })
 
+test("rejects conflicting provider names on creation and rename, ignoring case and surrounding spaces", async (t) => {
+  const providers = await Providers.open(await storage(t), secrets)
+  const first = await providers.save(relay)
+  const duplicate = { ...relay, name: "  deepseek RELAY  " }
+  await assert.rejects(providers.save(duplicate), /名称已存在/)
+
+  const second = await providers.save({ ...relay, name: "Other relay" })
+  await assert.rejects(providers.save({ ...duplicate, id: second.id }), /名称已存在/)
+  assert.deepEqual(providers.list(), [first, second])
+  assert.equal((await providers.save({ ...duplicate, id: first.id, apiKey: "" })).name, "deepseek RELAY")
+})
+
+test("deleting a provider removes its models and persists across restart", async (t) => {
+  const directory = await storage(t)
+  await writeFile(join(directory, "deepseek.key"), secrets.encryptString("legacy-api-key"))
+  const providers = await Providers.open(directory, secrets)
+  const other = await providers.save(relay)
+
+  await providers.delete("deepseek")
+  assert.equal(providers.getModel({ providerId: "deepseek", modelId: "deepseek-flash" }), undefined)
+  assert.deepEqual((await Providers.open(directory, secrets)).list(), [other])
+  await providers.delete(other.id)
+  assert.deepEqual(JSON.parse(await readFile(join(directory, "settings.json"), "utf8")), { providers: [] })
+  assert.deepEqual((await Providers.open(directory, secrets)).list(), [])
+})
+
 test("migrates a legacy key to the official DeepSeek endpoint", async (t) => {
   const directory = await storage(t)
   await writeFile(join(directory, "deepseek.key"), secrets.encryptString("legacy-api-key"))
@@ -125,7 +151,7 @@ test("streams from the selected relay endpoint for each API format", async (t) =
   for (const format of formats) {
     await t.test(format.api, async (test) => {
       const baseUrl = format.api === "anthropic-messages" ? "https://relay.example/ai/v1/v1/" : relay.baseUrl
-      const provider = await providers.save({ ...relay, baseUrl, api: format.api })
+      const provider = await providers.save({ ...relay, name: format.api, baseUrl, api: format.api })
       const reopened = await Providers.open(directory, secrets)
       const selection = reopened.getModel({ providerId: provider.id, modelId: id })
       assert.ok(selection)

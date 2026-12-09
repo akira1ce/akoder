@@ -14,3 +14,7 @@ export function upsertProvider(provider: ProviderView) {
       : [...providers, provider],
   }))
 }
+
+export function removeProvider(id: string) {
+  useSettings.setState(({ providers }) => ({ providers: providers.filter((item) => item.id !== id) }))
+}

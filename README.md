@@ -11,9 +11,9 @@ npm install
 npm run dev
 ```
 
-从右上角进入设置页，添加模型供应商并填写名称、Base URL、API Key、接口格式和模型 ID。支持 OpenAI Chat Completions、OpenAI Responses 和 Anthropic Messages。接入 DeepSeek 中转时，填写中转站提供的 Base URL、接口格式和模型 ID。中转站需要支持流式回复和工具调用。
+从侧栏底部打开设置，在弹窗中添加或编辑模型供应商的名称、Base URL、API Key、接口格式和模型 ID。支持 OpenAI Chat Completions、OpenAI Responses 和 Anthropic Messages。接入 DeepSeek 中转时，填写中转站提供的 Base URL、接口格式和模型 ID。中转站需要支持流式回复和工具调用。
 
-从左侧添加工作区，点击工作区右侧的 `+` 新建会话。输入区的模型菜单按供应商分组，选择的模型随会话保存。Agent 读取的相关文件内容会随上下文发送到所选模型的接口地址。
+从左侧添加工作区，点击工作区右侧的 `+` 新建会话。输入区的模型菜单按供应商分组，选择的模型随会话保存。删除供应商后，使用该供应商的会话会保留历史，下次发送前需重新选择模型。Agent 读取的相关文件内容会随上下文发送到所选模型的接口地址。
 
 配置保存在 Electron 应用数据目录的 `settings.json`，供应商存为 `providers` 数组。API Key 通过 Electron 的系统密钥存储加密。已有的 DeepSeek 密钥会迁移到 DeepSeek 官方供应商。
 
