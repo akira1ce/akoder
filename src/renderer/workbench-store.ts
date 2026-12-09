@@ -1,22 +1,31 @@
 import { create } from "zustand"
-import type { ModelStatus, TaskSummary, TaskView, WorkbenchApi } from "../shared/workbench.ts"
+import type { ModelStatus, TaskSummary, TaskView, WorkbenchApi, Workspace } from "../shared/workbench.ts"
 
 interface WorkbenchState {
+  workspaces: Workspace[]
   tasks: TaskSummary[]
   views: Partial<Record<string, TaskView>>
   model: ModelStatus | null
 }
 
-export const useWorkbench = create<WorkbenchState>()(() => ({ tasks: [], views: {}, model: null }))
+export const useWorkbench = create<WorkbenchState>()(() => ({ workspaces: [], tasks: [], views: {}, model: null }))
 
 export const workbenchActions = {
-  load({ tasks, model }: Awaited<ReturnType<WorkbenchApi["getState"]>>) {
+  load({ workspaces, tasks, model }: Awaited<ReturnType<WorkbenchApi["getState"]>>) {
     useWorkbench.setState((state) => {
       const byId = new Map(tasks.map((item) => [item.id, item]))
       for (const item of state.tasks) {
         if (state.views[item.id]) byId.set(item.id, item)
       }
-      return { tasks: [...byId.values()].sort((a, b) => b.createdAt - a.createdAt), model }
+      return { workspaces, tasks: [...byId.values()].sort((a, b) => b.createdAt - a.createdAt), model }
+    })
+  },
+  receiveWorkspace(workspace: Workspace) {
+    useWorkbench.setState((state) => {
+      if (state.workspaces.some((item) => item.path === workspace.path)) return state
+      return {
+        workspaces: [...state.workspaces, workspace].sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path)),
+      }
     })
   },
   receiveTask(task: TaskView) {

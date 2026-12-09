@@ -3,7 +3,8 @@ import type { TaskView, WorkbenchApi } from "../shared/workbench.ts"
 
 const workbench: WorkbenchApi = {
   getState: () => ipcRenderer.invoke("workbench:getState"),
-  createTask: () => ipcRenderer.invoke("workbench:createTask"),
+  addWorkspace: () => ipcRenderer.invoke("workbench:addWorkspace"),
+  createTask: (workspace) => ipcRenderer.invoke("workbench:createTask", workspace),
   getTask: (id) => ipcRenderer.invoke("workbench:getTask", id),
   runTask: (id, prompt) => ipcRenderer.invoke("workbench:runTask", id, prompt),
   cancelTask: (id) => ipcRenderer.invoke("workbench:cancelTask", id),

@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-在右上角配置 DeepSeek API Key，然后新建任务并选择一个目录。密钥通过 Electron 的系统密钥存储加密。Agent 读取的相关文件内容会随上下文发送给 DeepSeek。
+在右上角配置 DeepSeek API Key，然后从左侧添加工作区。点击工作区右侧的 `+` 新建会话。密钥通过 Electron 的系统密钥存储加密。Agent 读取的相关文件内容会随上下文发送给 DeepSeek。
 
 文件搜索使用 ripgrep。Pi SDK 会查找本机的 `rg`，需要时将它安装到应用的数据目录。
 

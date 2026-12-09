@@ -85,12 +85,17 @@ async function start() {
     const contents = window?.webContents
     if (contents && !contents.isDestroyed()) contents.send("workbench:taskUpdate", task)
   })
-  handle("getState", () => ({ tasks: tasks.list(), model: status() }))
-  handle("createTask", async () => {
+  handle("getState", () => ({ workspaces: tasks.listWorkspaces(), tasks: tasks.list(), model: status() }))
+  handle("addWorkspace", async () => {
     const desktop = window
     if (!desktop) return null
-    const selection = await dialog.showOpenDialog(desktop, { title: "选择工作目录", properties: ["openDirectory"] })
-    return selection.canceled ? null : tasks.create(selection.filePaths[0])
+    const selection = await dialog.showOpenDialog(desktop, { title: "添加工作区", properties: ["openDirectory"] })
+    const path = selection.filePaths[0]
+    return selection.canceled || !path ? null : tasks.addWorkspace(path)
+  })
+  handle("createTask", (workspace) => {
+    if (typeof workspace !== "string") throw new Error("无效的工作区")
+    return tasks.create(workspace)
   })
   handle("getTask", (id) => tasks.get(text(id)))
   handle("runTask", (id, prompt) => {

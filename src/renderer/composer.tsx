@@ -63,7 +63,7 @@ export function Composer({ api, taskId, configured, openSettings }: ComposerProp
           aria-label="输入任务指令"
           rows={2}
           className="block w-full resize-none rounded-t-2xl px-4 pt-3 text-sm leading-6 outline-none placeholder:text-muted"
-          placeholder={canEdit ? "描述你想在工作区完成的工作…" : "选择工作区后即可输入任务指令"}
+          placeholder={canEdit ? "描述你想在工作区完成的工作…" : "打开或新建会话后即可输入指令"}
           disabled={!canEdit}
           readOnly={draft.pending === "send"}
           value={draft.text}

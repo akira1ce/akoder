@@ -1,5 +1,10 @@
 export type TaskStatus = "idle" | "running" | "waiting" | "error"
 
+export interface Workspace {
+  path: string
+  name: string
+}
+
 export interface TaskSummary {
   id: string
   title: string
@@ -39,8 +44,9 @@ export interface ModelStatus {
 }
 
 export interface WorkbenchApi {
-  getState(): Promise<{ tasks: TaskSummary[]; model: ModelStatus }>
-  createTask(): Promise<TaskView | null>
+  getState(): Promise<{ workspaces: Workspace[]; tasks: TaskSummary[]; model: ModelStatus }>
+  addWorkspace(): Promise<Workspace | null>
+  createTask(workspace: string): Promise<TaskView>
   getTask(taskId: string): Promise<TaskView>
   runTask(taskId: string, prompt: string): Promise<void>
   cancelTask(taskId: string): Promise<void>

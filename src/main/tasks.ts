@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
-import { dirname, isAbsolute, join, relative, sep } from "node:path"
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path"
 import type { Api, Model } from "@earendil-works/pi-ai"
 import {
   createAgentSession,
@@ -10,7 +10,7 @@ import {
   type AgentSession,
   type ModelRuntime,
 } from "@earendil-works/pi-coding-agent"
-import type { Activity, Approval, TaskSummary, TaskView } from "../shared/workbench.ts"
+import type { Activity, Approval, TaskSummary, TaskView, Workspace } from "../shared/workbench.ts"
 import { createFileTools } from "./file-tools.ts"
 
 type Message = AgentSession["messages"][number]
@@ -81,15 +81,22 @@ function includesPath(parent: string, child: string): boolean {
   return path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path)
 }
 
+function workspaceSummary(path: string): Workspace {
+  return { path, name: basename(path) || path }
+}
+
 export class Tasks {
   private readonly directory: string
+  private readonly workspaceDirectory: string
   private readonly runtime: ModelRuntime
   private readonly model: Model<Api>
   private readonly notify: (task: TaskView) => void
   private readonly records = new Map<string, Task>()
+  private readonly registeredWorkspaces = new Set<string>()
 
   private constructor(directory: string, runtime: ModelRuntime, model: Model<Api>, notify: (task: TaskView) => void) {
     this.directory = directory
+    this.workspaceDirectory = join(dirname(directory), "workspaces")
     this.runtime = runtime
     this.model = model
     this.notify = notify
@@ -100,6 +107,17 @@ export class Tasks {
     const directory = join(await realpath(storage), "tasks")
     await mkdir(directory, { recursive: true, mode: 0o700 })
     const tasks = new Tasks(directory, runtime, model, notify)
+    await mkdir(tasks.workspaceDirectory, { recursive: true, mode: 0o700 })
+    for (const entry of await readdir(tasks.workspaceDirectory, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".json")) continue
+      try {
+        const path = JSON.parse(await readFile(join(tasks.workspaceDirectory, entry.name), "utf8"))
+        if (typeof path !== "string" || !isAbsolute(path)) throw new Error("无效的工作区记录")
+        tasks.registeredWorkspaces.add(path)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn("无法打开工作区记录", entry.name)
+      }
+    }
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       if (!entry.isDirectory() || !/^[0-9a-f-]{36}$/.test(entry.name)) continue
       const file = join(directory, entry.name, "task.json")
@@ -125,10 +143,46 @@ export class Tasks {
     return task
   }
 
-  async create(path: string): Promise<TaskView> {
+  private async resolveWorkspace(path: string): Promise<string> {
     const workspace = await realpath(path)
     if (!(await stat(workspace)).isDirectory()) throw new Error("请选择一个文件夹")
     this.checkWorkspace(workspace)
+    return workspace
+  }
+
+  async addWorkspace(path: string): Promise<Workspace> {
+    const workspace = await this.resolveWorkspace(path)
+    if (!this.registeredWorkspaces.has(workspace)) {
+      const key = createHash("sha256").update(workspace).digest("hex")
+      const file = join(this.workspaceDirectory, `${key}.json`)
+      const temporary = `${file}.${randomUUID()}.tmp`
+      try {
+        await writeFile(temporary, JSON.stringify(workspace), { flag: "wx", mode: 0o600 })
+        await rename(temporary, file)
+        this.registeredWorkspaces.add(workspace)
+      } catch (error) {
+        await rm(temporary, { force: true })
+        throw error
+      }
+    }
+    return workspaceSummary(workspace)
+  }
+
+  private workspacePaths(): Set<string> {
+    const paths = new Set(this.registeredWorkspaces)
+    for (const task of this.records.values()) paths.add(task.workspace)
+    return paths
+  }
+
+  listWorkspaces(): Workspace[] {
+    return Array.from(this.workspacePaths(), workspaceSummary)
+      .sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path))
+  }
+
+  async create(path: string): Promise<TaskView> {
+    if (!this.workspacePaths().has(path)) throw new Error("请先添加工作区")
+    const workspace = await this.resolveWorkspace(path)
+    if (workspace !== path) throw new Error("工作目录的位置已变化，请重新选择")
     const id = randomUUID()
     const createdAt = Date.now()
     const directory = join(this.directory, id)
@@ -163,7 +217,7 @@ export class Tasks {
 
   private summary(task: Task, messages = this.messages(task)): TaskSummary {
     const first = messages.find((message) => message.role === "user")
-    const title = first?.role === "user" ? textOf(first.content).replace(/\s+/g, " ").slice(0, 64) : "新任务"
+    const title = first?.role === "user" ? textOf(first.content).replace(/\s+/g, " ").slice(0, 64) : "新会话"
     const status = task.pending ? "waiting" : task.controller ? "running" : task.error ? "error" : "idle"
     return { id: task.id, workspace: task.workspace, createdAt: task.createdAt, title, status }
   }

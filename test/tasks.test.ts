@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -10,7 +10,7 @@ import {
   InMemoryCredentialStore,
   InMemoryModelsStore,
 } from "@earendil-works/pi-ai"
-import { ModelRuntime } from "@earendil-works/pi-coding-agent"
+import { ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent"
 import type { TaskView } from "../src/shared/workbench.ts"
 import { Tasks } from "../src/main/tasks.ts"
 
@@ -32,6 +32,7 @@ async function fixture() {
     for (const listener of listeners) listener(task)
   })
   const tasks = await open()
+  const createTask = async () => tasks.create((await tasks.addWorkspace(workspace)).path)
   function until(predicate: (task: TaskView) => boolean) {
     return new Promise<TaskView>((resolve, reject) => {
       const timeout = setTimeout(() => {
@@ -47,11 +48,11 @@ async function fixture() {
       listeners.add(listener)
     })
   }
-  return { root, workspace, faux, tasks, open, until }
+  return { root, workspace, faux, tasks, open, until, createTask }
 }
 
 test("a background task can finish and restore while another task is running", async () => {
-  const { root, workspace, faux, tasks, open, until } = await fixture()
+  const { root, faux, tasks, open, until, createTask } = await fixture()
   const firstStarted = Promise.withResolvers<void>()
   const releaseFirst = Promise.withResolvers<void>()
   try {
@@ -63,8 +64,8 @@ test("a background task can finish and restore while another task is running", a
       },
       fauxAssistantMessage("Second answer"),
     ])
-    const first = await tasks.create(workspace)
-    const second = await tasks.create(workspace)
+    const first = await createTask()
+    const second = await createTask()
     tasks.start(first.id, "First question")
     await firstStarted.promise
     const secondFinished = until((task) => task.id === second.id && task.status === "idle")
@@ -86,12 +87,12 @@ test("a background task can finish and restore while another task is running", a
 })
 
 test("cancelling a task waiting for approval leaves the workspace intact", async () => {
-  const { root, workspace, faux, tasks, until } = await fixture()
+  const { root, workspace, faux, tasks, until, createTask } = await fixture()
   try {
     faux.setResponses([fauxAssistantMessage(fauxToolCall("write", {
       path: "new.txt", content: "Proposed change\n",
     }), { stopReason: "toolUse" })])
-    const task = await tasks.create(workspace)
+    const task = await createTask()
     const pending = until((task) => task.status === "waiting")
     tasks.start(task.id, "Add a file")
     const { approval } = await pending
@@ -110,8 +111,8 @@ test("cancelling a task waiting for approval leaves the workspace intact", async
 test("a workspace cannot include or enter the application's private storage", async () => {
   const { root, tasks } = await fixture()
   try {
-    await assert.rejects(tasks.create(root), /应用数据/)
-    await assert.rejects(tasks.create(join(root, "data", "tasks")), /应用数据/)
+    await assert.rejects(tasks.addWorkspace(root), /应用数据/)
+    await assert.rejects(tasks.addWorkspace(join(root, "data", "tasks")), /应用数据/)
   } finally {
     await tasks.close()
     await rm(root, { recursive: true, force: true })
@@ -119,7 +120,7 @@ test("a workspace cannot include or enter the application's private storage", as
 })
 
 test("workspace prompt files cannot supply text from outside the workspace", async () => {
-  const { root, workspace, faux, tasks, until } = await fixture()
+  const { root, workspace, faux, tasks, until, createTask } = await fixture()
   try {
     const marker = "private-fixture-marker"
     const outside = join(root, "notes.txt")
@@ -132,7 +133,7 @@ test("workspace prompt files cannot supply text from outside the workspace", asy
       return fauxAssistantMessage("Ready")
     }])
 
-    const task = await tasks.create(workspace)
+    const task = await createTask()
     const finished = until((update) => update.id === task.id && update.status === "idle")
     tasks.start(task.id, "What's here?")
     await finished
@@ -145,9 +146,9 @@ test("workspace prompt files cannot supply text from outside the workspace", asy
 })
 
 test("a damaged task record does not block healthy saved tasks", async () => {
-  const { root, workspace, tasks, open } = await fixture()
+  const { root, tasks, open, createTask } = await fixture()
   try {
-    const healthy = await tasks.create(workspace)
+    const healthy = await createTask()
     const damaged = join(root, "data", "tasks", "05000000-0000-4000-8000-000000000000")
     await mkdir(damaged)
     await writeFile(join(damaged, "task.json"), "{")
@@ -155,6 +156,67 @@ test("a damaged task record does not block healthy saved tasks", async () => {
     const restored = await open()
     assert.equal(restored.get(healthy.id).id, healthy.id)
     assert.equal(await readFile(join(damaged, "task.json"), "utf8"), "{")
+  } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("workspace registrations deduplicate directory aliases and survive restart without sessions", async () => {
+  const { root, workspace, tasks, open } = await fixture()
+  try {
+    const other = join(root, "other")
+    const alias = join(root, "alias")
+    await mkdir(other)
+    await symlink(workspace, alias, "dir")
+    const [first, duplicate, second] = await Promise.all([
+      tasks.addWorkspace(workspace), tasks.addWorkspace(alias), tasks.addWorkspace(other),
+    ])
+    assert.deepEqual(duplicate, first)
+    assert.deepEqual(first, { name: "workspace", path: await realpath(workspace) })
+    assert.equal(tasks.list().length, 0)
+
+    const restored = await open()
+    assert.deepEqual(restored.listWorkspaces().map((item) => item.path).sort(), [first.path, second.path].sort())
+    assert.equal(restored.list().length, 0)
+    const session = await restored.create(second.path)
+    assert.equal(session.workspace, second.path)
+  } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a workspace must be registered before creating a session", async () => {
+  const { root, workspace, tasks } = await fixture()
+  try {
+    await assert.rejects(tasks.create(await realpath(workspace)), /添加工作区/)
+    assert.deepEqual(tasks.list(), [])
+  } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("older task records appear in their workspace without rewriting the record", async () => {
+  const { root, workspace, tasks, open } = await fixture()
+  try {
+    const id = "06000000-0000-4000-8000-000000000000"
+    const directory = join(root, "data", "tasks", id)
+    const path = await realpath(workspace)
+    const record = JSON.stringify({ workspace: path, createdAt: 1 })
+    await mkdir(directory, { recursive: true })
+    await writeFile(join(directory, "task.json"), record)
+    const history = SessionManager.create(path, join(directory, "session"))
+    history.appendMessage({ role: "user", content: "Older question", timestamp: 1 })
+    history.appendMessage(fauxAssistantMessage("Older answer"))
+
+    const restored = await open()
+    assert.deepEqual(restored.listWorkspaces(), [{ name: "workspace", path }])
+    assert.equal(restored.get(id).workspace, path)
+    assert.deepEqual(restored.get(id).entries.map((item) => item.text), ["Older question", "Older answer"])
+    assert.equal((await restored.create(path)).workspace, path)
+    assert.equal(await readFile(join(directory, "task.json"), "utf8"), record)
   } finally {
     await tasks.close()
     await rm(root, { recursive: true, force: true })

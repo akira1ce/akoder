@@ -34,6 +34,7 @@ test("keeps the newest snapshot for each task when a read resolves after a strea
 test("keeps streamed task status when the initial task list arrives afterward", () => {
   workbenchActions.receiveTask(first)
   workbenchActions.load({
+    workspaces: [{ path: "/work/a", name: "a" }],
     tasks: [{ id: "a", title: "任务 A", workspace: "/work/a", createdAt: 1, status: "idle" }],
     model: { name: "DeepSeek", modelId: "deepseek-chat", configured: true },
   })
@@ -42,4 +43,20 @@ test("keeps streamed task status when the initial task list arrives afterward", 
   assert.equal(tasks.length, 1)
   assert.equal(tasks[0]?.status, "running")
   assert.equal(model?.configured, true)
+})
+
+test("shows newly registered workspaces once even when they have no sessions", () => {
+  const empty = { path: "/work/empty", name: "empty" }
+  const added = { path: "/work/another", name: "another" }
+  workbenchActions.load({
+    workspaces: [empty],
+    tasks: [],
+    model: { name: "DeepSeek", modelId: "deepseek-flash", configured: true },
+  })
+  workbenchActions.receiveWorkspace(added)
+  workbenchActions.receiveWorkspace(empty)
+
+  const { workspaces, tasks } = useWorkbench.getState()
+  assert.deepEqual(workspaces.map((item) => item.path).sort(), ["/work/another", "/work/empty"])
+  assert.deepEqual(tasks, [])
 })
