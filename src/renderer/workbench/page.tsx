@@ -1,6 +1,7 @@
 import { FolderPlus, Plus } from "lucide-react"
 import { useRef, useState } from "react"
 import type { WorkbenchApi } from "../../shared/workbench.ts"
+import { Button } from "../components/button.tsx"
 import { errorText } from "../error-text.ts"
 import { Composer } from "./components/composer.tsx"
 import { TaskConversation } from "./components/task-conversation.tsx"
@@ -79,10 +80,15 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
           <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-4 py-6">
             <div className="w-full max-w-96 text-center">
               <h2 className="truncate text-xl font-semibold tracking-tight" title={workspace?.path}>{workspace?.name ?? "从本地工作区开始"}</h2>
-              <button type="button" disabled={pending !== null} onClick={() => { void (workspace ? createTask(workspace.path) : addWorkspace()) }} className="button button-secondary mt-4">
-                {workspace ? <Plus size={15} /> : <FolderPlus size={15} />}
+              <Button
+                variant="outline"
+                icon={workspace ? <Plus /> : <FolderPlus />}
+                disabled={pending !== null}
+                onClick={() => { void (workspace ? createTask(workspace.path) : addWorkspace()) }}
+                className="mt-4"
+              >
                 {pending === "workspace" ? "正在选择…" : pending === "session" ? "正在创建…" : workspace ? "新建会话" : "添加工作区"}
-              </button>
+              </Button>
             </div>
           </div>
         )}

@@ -1,6 +1,7 @@
 import { FileDiff } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Approval, WorkbenchApi } from "../../../shared/workbench.ts";
+import { Button } from "../../components/button.tsx";
 import { errorText } from "../../error-text.ts";
 import { groupToolCalls } from "../conversation.ts";
 import { useWorkbench, workbenchActions } from "../store.ts";
@@ -60,26 +61,23 @@ function ApprovalCard({
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-2 border-t border-line px-3 py-2.5">
-        <button
-          type="button"
-          className="button button-secondary"
+        <Button
+          variant="outline"
           disabled={pending}
           onClick={() => {
             void decide(false);
           }}
         >
           拒绝修改
-        </button>
-        <button
-          type="button"
-          className="button button-primary"
+        </Button>
+        <Button
           disabled={pending}
           onClick={() => {
             void decide(true);
           }}
         >
           允许写入
-        </button>
+        </Button>
       </div>
     </section>
   );
@@ -132,16 +130,15 @@ export function TaskConversation({ api, taskId }: TaskConversationProps) {
             role="alert"
           >
             <p className="wrap-anywhere">{error}</p>
-            <button
-              type="button"
-              className="button button-secondary"
+            <Button
+              variant="outline"
               onClick={() => {
                 setError(null);
                 setAttempt((current) => current + 1);
               }}
             >
               重试
-            </button>
+            </Button>
           </div>
         )}
         {!task && !error && (

@@ -16,6 +16,7 @@
   --color-accent-soft: #ececef;
   --color-focus: #3a68cc;
   --color-positive: #217554;
+  --color-info: #2859b8;
   --color-warning: #8a530d;
   --color-danger: #ac263a;
   --color-danger-soft: #fff1f3;
@@ -44,22 +45,6 @@
     outline: 2px solid var(--color-focus);
     outline-offset: 3px;
   }
-}
-
-@utility button {
-  @apply inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-55 motion-safe:transition-colors;
-}
-
-@utility button-primary {
-  @apply bg-accent text-white enabled:hover:bg-accent-hover;
-}
-
-@utility button-secondary {
-  @apply border border-line bg-canvas text-ink enabled:hover:bg-surface;
-}
-
-@utility button-quiet {
-  @apply text-ink enabled:hover:bg-accent-soft;
 }
 
 @utility content-width {

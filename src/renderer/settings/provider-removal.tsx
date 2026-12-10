@@ -2,6 +2,7 @@ import * as AlertDialog from "@animate-ui/react/primitives/radix-ui/alert-dialog
 import { useImperativeHandle, useRef, useState, type Ref, type RefObject } from "react"
 import type { ProviderView } from "../../shared/providers.ts"
 import type { WorkbenchApi } from "../../shared/workbench.ts"
+import { Button } from "../components/button.tsx"
 import { errorText } from "../error-text.ts"
 import { removeProvider } from "./store.ts"
 
@@ -71,14 +72,14 @@ export function ProviderRemoval({ api, fallback, ref }: ProviderRemovalProps) {
           </AlertDialog.Description>
           {state.kind === "error" && <p role="alert" className="mt-3 text-sm text-danger wrap-anywhere">{state.message}</p>}
           <div className="mt-5 flex justify-end gap-2">
-            <AlertDialog.Cancel ref={cancel} className="button button-secondary" disabled={deleting}>取消</AlertDialog.Cancel>
-            <AlertDialog.Action
-              className="button bg-danger text-white enabled:hover:bg-danger/90"
-              disabled={deleting}
-              onClick={(event) => { event.preventDefault(); void confirm() }}
-            >
-              {deleting ? "删除中…" : "删除供应商"}
-            </AlertDialog.Action>
+            <Button asChild variant="outline">
+              <AlertDialog.Cancel ref={cancel} disabled={deleting}>取消</AlertDialog.Cancel>
+            </Button>
+            <Button asChild type="error">
+              <AlertDialog.Action disabled={deleting} onClick={(event) => { event.preventDefault(); void confirm() }}>
+                {deleting ? "删除中…" : "删除供应商"}
+              </AlertDialog.Action>
+            </Button>
           </div>
         </AlertDialog.Content>
       </AlertDialog.Portal>

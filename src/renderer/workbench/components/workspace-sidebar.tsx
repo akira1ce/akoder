@@ -3,6 +3,7 @@ import { ChevronRight, FolderPlus, MessageSquare, Plus, Settings, Terminal } fro
 import { useImperativeHandle, useRef, useState, type Ref } from "react"
 import { Link } from "react-router"
 import type { TaskSummary } from "../../../shared/workbench.ts"
+import { Button } from "../../components/button.tsx"
 import { taskStatus } from "../constant.ts"
 import { useWorkbench } from "../store.ts"
 
@@ -60,10 +61,9 @@ export function WorkspaceSidebar({
           <Terminal size={17} className="shrink-0 text-muted" />
           <span className="text-sm font-semibold tracking-tight">Akoder</span>
         </div>
-        <button type="button" disabled={!canCreate} onClick={addWorkspace} className="button button-quiet min-h-8 px-2 font-medium sm:justify-start">
-          <FolderPlus size={15} />
+        <Button variant="ghost" size="sm" icon={<FolderPlus />} disabled={!canCreate} onClick={addWorkspace} className="font-medium sm:justify-start">
           {addingWorkspace ? "正在选择…" : "添加工作区"}
-        </button>
+        </Button>
       </div>
       <nav aria-label="工作区和会话" className="mt-1 -mx-1 max-h-52 min-h-0 overflow-y-auto px-1 pb-2 sm:mt-5 sm:max-h-none sm:pb-4">
         <ul className="space-y-1 py-0.5">
@@ -76,35 +76,43 @@ export function WorkspaceSidebar({
                   if (element) rows.current.set(item.path, element)
                   else rows.current.delete(item.path)
                 }}>
-                  <div className={`flex min-w-0 items-center gap-0.5 rounded-lg ${selected ? "bg-accent-soft" : ""}`}>
-                    <Collapsible.Trigger title={item.path} className="group flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 text-left text-[13px] font-semibold hover:bg-accent-soft/65 focus-visible:-outline-offset-2">
-                      <ChevronRight size={14} className="shrink-0 text-muted group-data-[state=open]:rotate-90 motion-safe:transition-transform" />
-                      <span className="truncate">{item.name}</span>
-                    </Collapsible.Trigger>
-                    <button
-                      type="button"
+                  <div className={`flex min-w-0 items-center gap-0.5 rounded-lg ${selected ? "bg-accent-soft" : "hover:bg-accent-soft/65"}`}>
+                    <Button
+                      asChild
+                      variant="ghost"
+                      size="sm"
+                      icon={<ChevronRight className="size-3.5 text-muted group-data-[state=open]:rotate-90 motion-safe:transition-transform" />}
+                      className="group min-w-0 flex-1 justify-start text-left text-[13px] not-disabled:hover:bg-transparent focus-visible:-outline-offset-2"
+                    >
+                      <Collapsible.Trigger title={item.path}>
+                        <span className="truncate">{item.name}</span>
+                      </Collapsible.Trigger>
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<Plus />}
                       disabled={!canCreate}
                       aria-label={`在 ${item.name} 新建会话`}
                       title="新建会话"
                       onClick={() => createTask(item.path)}
-                      className="button button-quiet min-h-8 w-8 px-0 text-muted focus-visible:-outline-offset-2"
-                    >
-                      <Plus size={15} />
-                    </button>
+                      className="text-muted focus-visible:-outline-offset-2"
+                    />
                   </div>
                   <Collapsible.Content className="overflow-hidden">
                     {group ? (
                       <ul className="mt-0.5 space-y-0.5 pl-4">
                         {group.map((session) => (
                           <li key={session.id}>
-                            <button
-                              type="button"
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              icon={<MessageSquare className="size-[13px] text-muted" />}
                               aria-current={session.id === taskId ? "page" : undefined}
                               title={session.title}
                               onClick={() => selectTask(session.id)}
-                              className={`flex min-h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[13px] focus-visible:-outline-offset-2 motion-safe:transition-colors ${session.id === taskId ? "bg-accent-soft" : "hover:bg-accent-soft/65"}`}
+                              className={`w-full min-w-0 justify-start text-left text-[13px] font-normal focus-visible:-outline-offset-2 ${session.id === taskId ? "bg-accent-soft" : "not-disabled:hover:bg-accent-soft/65"}`}
                             >
-                              <MessageSquare size={13} className="shrink-0 text-muted" />
                               <span className="truncate">{session.title}</span>
                               {session.status !== "idle" && (
                                 <span className="ml-auto flex shrink-0 items-center">
@@ -112,7 +120,7 @@ export function WorkspaceSidebar({
                                   <span className="sr-only">{taskStatus[session.status].label}</span>
                                 </span>
                               )}
-                            </button>
+                            </Button>
                           </li>
                         ))}
                       </ul>
@@ -127,10 +135,9 @@ export function WorkspaceSidebar({
         </ul>
       </nav>
       <div className="mt-auto shrink-0 border-t border-line py-2">
-        <Link to="/settings" className="button button-quiet min-h-8 w-full justify-start px-2 font-medium hover:bg-accent-soft">
-          <Settings size={15} className="text-muted" />
-          设置
-        </Link>
+        <Button asChild variant="ghost" size="sm" icon={<Settings className="text-muted" />} className="w-full justify-start font-medium">
+          <Link to="/settings">设置</Link>
+        </Button>
       </div>
     </aside>
   )

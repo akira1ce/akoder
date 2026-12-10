@@ -2,6 +2,7 @@ import { ArrowUp, CornerDownLeft, Square } from "lucide-react"
 import { Link } from "react-router"
 import type { ModelRef } from "../../../shared/providers.ts"
 import type { WorkbenchApi } from "../../../shared/workbench.ts"
+import { Button } from "../../components/button.tsx"
 import { errorText } from "../../error-text.ts"
 import { useSettings } from "../../settings/store.ts"
 import { emptyDraft } from "../constant.ts"
@@ -94,16 +95,16 @@ export function Composer({ api, taskId }: ComposerProps) {
               <span className="truncate">Enter 发送 · Shift + Enter 换行</span>
             </p>
           )}
-          <button
-            type={active ? "button" : "submit"}
+          <Button
+            htmlType={active ? "button" : "submit"}
+            size="sm"
+            icon={active ? <Square className="size-[11px]" fill="currentColor" /> : <ArrowUp className="size-[17px]" strokeWidth={2.3} />}
             aria-label={actionLabel}
             title={actionLabel}
-            className="button button-primary ml-auto size-8 min-h-0 rounded-full p-0"
+            className="ml-auto rounded-full"
             disabled={active ? Boolean(draft.pending) : !canSend}
             onClick={active ? () => { void submit("cancel") } : undefined}
-          >
-            {active ? <Square size={11} fill="currentColor" /> : <ArrowUp size={17} strokeWidth={2.3} />}
-          </button>
+          />
         </div>
       </form>
     </footer>

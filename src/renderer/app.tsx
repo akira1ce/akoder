@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { MemoryRouter, Navigate, Route, Routes } from "react-router"
 import type { WorkbenchApi } from "../shared/workbench.ts"
+import { Button } from "./components/button.tsx"
 import { errorText } from "./error-text.ts"
 import { SettingsPage } from "./settings/page.tsx"
 import { setProviders } from "./settings/store.ts"
@@ -49,7 +50,7 @@ export function App({ api }: { api?: WorkbenchApi }) {
           ) : startup.kind === "error" ? (
             <>
               <p role="alert" className="text-sm leading-6 text-danger wrap-anywhere">{startup.message}</p>
-              <button type="button" className="button button-secondary mt-4" onClick={() => { setStartup({ kind: "loading" }); setAttempt((current) => current + 1) }}>重试</button>
+              <Button variant="outline" className="mt-4" onClick={() => { setStartup({ kind: "loading" }); setAttempt((current) => current + 1) }}>重试</Button>
             </>
           ) : (
             <p role="status" className="text-sm text-muted">正在打开工作台…</p>

@@ -4,6 +4,7 @@ import { Check, ChevronDown, Plus, X } from "lucide-react"
 import { useImperativeHandle, useRef, useState, type Ref, type SubmitEvent } from "react"
 import { providerApis, type ProviderApi, type ProviderView } from "../../shared/providers.ts"
 import type { WorkbenchApi } from "../../shared/workbench.ts"
+import { Button } from "../components/button.tsx"
 import { errorText } from "../error-text.ts"
 import { upsertProvider } from "./store.ts"
 
@@ -193,12 +194,12 @@ export function ProviderEditor({ api, ref }: ProviderEditorProps) {
               <div className="space-y-2 border-t border-line pt-4">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-sm font-semibold">模型</h3>
-                  <button type="button" className="button button-quiet min-h-8 px-2 text-xs" onClick={() => {
+                  <Button variant="ghost" size="sm" icon={<Plus className="size-3.5" />} className="text-xs" onClick={() => {
                     const rowId = nextRowId.current++
                     updateDraft({ models: [...draft.models, { rowId, id: "", name: "" }] })
                   }}>
-                    <Plus size={14} /> 添加模型
-                  </button>
+                    添加模型
+                  </Button>
                 </div>
                 <div aria-hidden="true" className={`${modelColumns} text-xs text-muted`}>
                   <span>模型 ID</span>
@@ -222,16 +223,16 @@ export function ProviderEditor({ api, ref }: ProviderEditorProps) {
                         value={item.name}
                         onChange={(event) => updateModel(item.rowId, "name", event.target.value)}
                       />
-                      <button
-                        type="button"
-                        className="button button-quiet size-8 min-h-0 p-0 text-muted"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<X />}
+                        className="text-muted"
                         aria-label={`移除模型 ${index + 1}`}
                         title="移除模型"
                         disabled={draft.models.length === 1}
                         onClick={() => updateDraft({ models: draft.models.filter((model) => model.rowId !== item.rowId) })}
-                      >
-                        <X size={15} />
-                      </button>
+                      />
                     </li>
                   ))}
                 </ul>
@@ -239,8 +240,10 @@ export function ProviderEditor({ api, ref }: ProviderEditorProps) {
             </fieldset>
             {saveState.kind === "error" && <p role="alert" className="mt-4 text-sm text-danger wrap-anywhere">{saveState.message}</p>}
             <div className="mt-5 flex items-center justify-end gap-3 border-t border-line pt-4">
-              <Dialog.Close type="button" className="button button-secondary" disabled={saving}>取消</Dialog.Close>
-              <button type="submit" className="button button-primary" disabled={saving}>{saving ? "保存中…" : "保存供应商"}</button>
+              <Button asChild variant="outline">
+                <Dialog.Close disabled={saving}>取消</Dialog.Close>
+              </Button>
+              <Button htmlType="submit" disabled={saving}>{saving ? "保存中…" : "保存供应商"}</Button>
             </div>
           </form>
         </Dialog.Content>

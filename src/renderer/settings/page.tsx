@@ -2,6 +2,7 @@ import { ArrowLeft, Plus } from "lucide-react"
 import { useRef } from "react"
 import { useNavigate } from "react-router"
 import type { WorkbenchApi } from "../../shared/workbench.ts"
+import { Button } from "../components/button.tsx"
 import { ProviderEditor, type ProviderEditorHandle } from "./provider-editor.tsx"
 import { ProviderRemoval, type ProviderRemovalHandle } from "./provider-removal.tsx"
 import { useSettings } from "./store.ts"
@@ -16,26 +17,25 @@ export function SettingsPage({ api }: { api: WorkbenchApi }) {
   return (
     <main className="flex h-dvh min-h-0 flex-col">
       <header className="flex min-h-14 shrink-0 items-center gap-3 border-b border-line px-4 sm:px-6">
-        <button type="button" onClick={() => { void navigate("/", { replace: true }) }} className="button button-quiet min-h-8 px-2 font-medium">
-          <ArrowLeft size={16} />
+        <Button variant="ghost" size="sm" icon={<ArrowLeft />} onClick={() => { void navigate("/", { replace: true }) }} className="font-medium">
           返回工作台
-        </button>
+        </Button>
         <h1 className="text-sm font-semibold">设置</h1>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 sm:px-6">
         <section aria-labelledby="settings-providers" className="mx-auto w-full max-w-3xl py-5 sm:py-7">
           <div className="flex items-center justify-between gap-3">
             <h2 id="settings-providers" className="text-base font-semibold">模型供应商</h2>
-            <button
+            <Button
               ref={addButton}
-              type="button"
+              variant="outline"
+              icon={<Plus />}
               aria-label="添加供应商"
               aria-haspopup="dialog"
-              className="button button-secondary"
               onClick={(event) => editor.current?.open(event.currentTarget)}
             >
-              <Plus size={15} /> 添加供应商
-            </button>
+              添加供应商
+            </Button>
           </div>
           {providers.length > 0 ? (
             <ul className="mt-3 divide-y divide-line rounded-xl border border-line">
@@ -45,20 +45,23 @@ export function SettingsPage({ api }: { api: WorkbenchApi }) {
                     <span className="block truncate text-sm font-medium" title={item.name}>{item.name}</span>
                     <code className="mt-0.5 block truncate text-xs text-muted" title={item.baseUrl}>{item.baseUrl}</code>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     aria-label={`编辑 ${item.name}`}
                     aria-haspopup="dialog"
-                    className="button button-quiet min-h-8 px-2 text-xs"
+                    className="text-xs"
                     onClick={(event) => editor.current?.open(event.currentTarget, item)}
-                  >编辑</button>
-                  <button
-                    type="button"
+                  >编辑</Button>
+                  <Button
+                    variant="ghost"
+                    type="error"
+                    size="sm"
                     aria-label={`删除 ${item.name}`}
                     aria-haspopup="dialog"
-                    className="button min-h-8 px-2 text-xs text-muted hover:bg-danger-soft hover:text-danger"
+                    className="text-xs text-muted not-disabled:hover:bg-danger-soft not-disabled:hover:text-danger"
                     onClick={(event) => removal.current?.open(event.currentTarget, item)}
-                  >删除</button>
+                  >删除</Button>
                 </li>
               ))}
             </ul>
