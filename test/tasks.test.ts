@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -132,6 +132,36 @@ test("a session keeps its selected model across turns and restart without losing
   }
 })
 
+test("deleting the last session removes its history and keeps its workspace registered", async () => {
+  const { root, workspace, faux, tasks, open, until, createTask } = await fixture()
+  try {
+    const task = await createTask()
+    const projectFile = join(workspace, "project.txt")
+    await writeFile(projectFile, "Keep this file")
+    faux.setResponses([fauxAssistantMessage("Saved answer")])
+    const finished = until((view) => view.id === task.id && view.status === "idle")
+    tasks.start(task.id, "Saved question")
+    assert.ok((await finished).entries.some((entry) => entry.text === "Saved answer"))
+
+    const storage = join(root, "data")
+    await rm(join(storage, "workspaces"), { recursive: true })
+    const restored = await open()
+    assert.equal(restored.get(task.id).title, "Saved question")
+    await restored.delete(task.id)
+    await restored.delete(task.id)
+
+    assert.deepEqual(restored.list(), [])
+    assert.deepEqual(await readdir(join(storage, "tasks")), [])
+    assert.equal(await readFile(projectFile, "utf8"), "Keep this file")
+    const reopened = await open()
+    assert.deepEqual(reopened.list(), [])
+    assert.deepEqual(reopened.listWorkspaces(), [{ path: task.workspace, name: "workspace" }])
+  } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("cancelling a task waiting for approval leaves the workspace intact", async () => {
   const { root, workspace, faux, tasks, until, createTask } = await fixture()
   try {
@@ -142,7 +172,10 @@ test("cancelling a task waiting for approval leaves the workspace intact", async
     const pending = until((task) => task.status === "waiting")
     tasks.start(task.id, "Add a file")
     const { approval } = await pending
-    assert.ok(approval?.patch.includes("+Proposed change"))
+    assert.ok(approval)
+    assert.ok(approval.patch.includes("+Proposed change"))
+    await assert.rejects(tasks.delete(task.id), /先停止会话/)
+    assert.equal(tasks.get(task.id).approval?.id, approval.id)
     assert.throws(() => tasks.reply(task.id, "wrong-id", true))
     await tasks.cancel(task.id)
     assert.equal(tasks.get(task.id).approval, null)

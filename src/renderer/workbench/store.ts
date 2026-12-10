@@ -7,18 +7,19 @@ interface WorkbenchState {
   workspaces: Workspace[]
   tasks: TaskSummary[]
   views: Partial<Record<string, TaskView>>
+  removedTasks: ReadonlySet<string>
   selection: Selection | null
   drafts: Partial<Record<string, Draft>>
 }
 
 export const useWorkbench = create<WorkbenchState>()(() => ({
-  workspaces: [], tasks: [], views: {}, selection: null, drafts: {},
+  workspaces: [], tasks: [], views: {}, removedTasks: new Set(), selection: null, drafts: {},
 }))
 
 export const workbenchActions = {
   load({ workspaces, tasks }: Pick<WorkbenchState, "workspaces" | "tasks">) {
     useWorkbench.setState((state) => {
-      const byId = new Map(tasks.map((item) => [item.id, item]))
+      const byId = new Map(tasks.filter((item) => !state.removedTasks.has(item.id)).map((item) => [item.id, item]))
       for (const item of state.tasks) {
         if (state.views[item.id]) byId.set(item.id, item)
       }
@@ -41,6 +42,7 @@ export const workbenchActions = {
   receiveTask(task: TaskView) {
     useWorkbench.setState((state) => {
       const { id, title, workspace, createdAt, status } = task
+      if (state.removedTasks.has(id)) return state
       const previous = state.views[id]
       if (previous && previous.revision >= task.revision) return state
 
@@ -58,9 +60,29 @@ export const workbenchActions = {
   select(selection: Selection) {
     useWorkbench.setState({ selection })
   },
+  removeTask(id: string) {
+    useWorkbench.setState((state) => {
+      const task = state.tasks.find((item) => item.id === id)
+      if (!task) return state
+
+      const tasks = state.tasks.filter((item) => item.id !== id)
+      const views = { ...state.views }
+      const drafts = { ...state.drafts }
+      delete views[id]
+      delete drafts[id]
+
+      let selection = state.selection
+      if (selection?.kind === "session" && selection.id === id) {
+        const next = tasks.find((item) => item.workspace === task.workspace)
+        selection = next ? { kind: "session", id: next.id } : { kind: "workspace", path: task.workspace }
+      }
+      return { tasks, views, drafts, selection, removedTasks: new Set(state.removedTasks).add(id) }
+    })
+  },
   updateDraft(id: string, updates: Partial<Draft>) {
-    useWorkbench.setState((state) => ({
-      drafts: { ...state.drafts, [id]: { ...(state.drafts[id] ?? emptyDraft), ...updates } },
-    }))
+    useWorkbench.setState((state) => {
+      if (state.removedTasks.has(id)) return state
+      return { drafts: { ...state.drafts, [id]: { ...(state.drafts[id] ?? emptyDraft), ...updates } } }
+    })
   },
 }

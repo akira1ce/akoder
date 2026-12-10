@@ -66,6 +66,10 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
         addWorkspace={() => { void addWorkspace() }}
         selectTask={(id) => { setCreateError(null); workbenchActions.select({ kind: "session", id }) }}
         createTask={(path) => { void createTask(path) }}
+        deleteTask={async (id) => {
+          await api.deleteTask(id)
+          workbenchActions.removeTask(id)
+        }}
       />
       <main className="flex min-h-0 min-w-0 flex-col">
         <WorkbenchHeader task={task} />

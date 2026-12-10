@@ -76,3 +76,26 @@ test("retains the selected session and separate unsent drafts as session updates
   assert.equal(drafts.b?.text, "会话 B 草稿")
   assert.equal(views.b?.status, "waiting")
 })
+
+test("deleting the selected session switches within its workspace and ignores late updates", () => {
+  const second: TaskView = { ...first, id: "b", status: "idle" }
+  const other: TaskView = { ...first, id: "c", workspace: "/work/c" }
+  workbenchActions.receiveTask(second)
+  workbenchActions.receiveTask(first)
+  workbenchActions.receiveTask(other)
+  workbenchActions.select({ kind: "session", id: first.id })
+  workbenchActions.updateDraft(first.id, { text: "草稿" })
+
+  workbenchActions.removeTask(first.id)
+  workbenchActions.receiveTask({ ...first, revision: first.revision + 1 })
+  workbenchActions.updateDraft(first.id, { pending: null })
+
+  const { selection, tasks, views, drafts } = useWorkbench.getState()
+  assert.deepEqual(selection, { kind: "session", id: second.id })
+  assert.deepEqual(tasks.map((item) => item.id), [other.id, second.id])
+  assert.equal(views[first.id], undefined)
+  assert.equal(drafts[first.id], undefined)
+
+  workbenchActions.removeTask(second.id)
+  assert.deepEqual(useWorkbench.getState().selection, { kind: "workspace", path: second.workspace })
+})

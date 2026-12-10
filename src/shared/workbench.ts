@@ -45,6 +45,7 @@ export interface WorkbenchApi {
   getState(): Promise<{ workspaces: Workspace[]; tasks: TaskSummary[]; providers: ProviderView[] }>
   addWorkspace(): Promise<Workspace | null>
   createTask(workspace: string): Promise<TaskView>
+  deleteTask(taskId: string): Promise<void>
   getTask(taskId: string): Promise<TaskView>
   setTaskModel(taskId: string, model: ModelRef): Promise<TaskView>
   runTask(taskId: string, prompt: string): Promise<void>

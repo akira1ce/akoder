@@ -77,6 +77,7 @@ async function start() {
     if (typeof workspace !== "string") throw new Error("无效的工作区")
     return tasks.create(workspace)
   })
+  handle("deleteTask", (id) => tasks.delete(text(id)))
   handle("getTask", (id) => tasks.get(text(id)))
   handle("setTaskModel", (id, model) => tasks.setModel(text(id), parseModelRef(model)))
   handle("runTask", (id, prompt) => tasks.start(text(id), text(prompt)))

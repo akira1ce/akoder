@@ -34,6 +34,7 @@ interface Task {
   session?: AgentSession
   runtime?: ModelRuntime
   savingModel?: boolean
+  deleting?: boolean
   controller?: AbortController
   run?: Promise<void>
   pending?: PendingApproval
@@ -105,6 +106,14 @@ function workspaceSummary(path: string): Workspace {
   return { path, name: basename(path) || path }
 }
 
+const taskIdPattern = /^[0-9a-f-]{36}$/
+const deletedTaskPrefix = ".deleted-"
+
+function purgeDeletedTask(path: string) {
+  return rm(path, { recursive: true, force: true, maxRetries: 2 })
+    .catch(() => console.warn("无法清理已删除会话", basename(path)))
+}
+
 export class Tasks {
   private readonly directory: string
   private readonly workspaceDirectory: string
@@ -137,8 +146,14 @@ export class Tasks {
       }
     }
     for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !/^[0-9a-f-]{36}$/.test(entry.name)) continue
-      const file = join(directory, entry.name, "task.json")
+      if (!entry.isDirectory()) continue
+      const path = join(directory, entry.name)
+      if (entry.name.startsWith(deletedTaskPrefix) && taskIdPattern.test(entry.name.slice(deletedTaskPrefix.length))) {
+        await purgeDeletedTask(path)
+        continue
+      }
+      if (!taskIdPattern.test(entry.name)) continue
+      const file = join(path, "task.json")
       try {
         const { workspace, createdAt, model } = JSON.parse(await readFile(file, "utf8"))
         if (typeof workspace !== "string" || !isAbsolute(workspace) || !Number.isFinite(createdAt)) {
@@ -170,20 +185,23 @@ export class Tasks {
 
   async addWorkspace(path: string): Promise<Workspace> {
     const workspace = await this.resolveWorkspace(path)
-    if (!this.registeredWorkspaces.has(workspace)) {
-      const key = createHash("sha256").update(workspace).digest("hex")
-      const file = join(this.workspaceDirectory, `${key}.json`)
-      const temporary = `${file}.${randomUUID()}.tmp`
-      try {
-        await writeFile(temporary, JSON.stringify(workspace), { flag: "wx", mode: 0o600 })
-        await rename(temporary, file)
-        this.registeredWorkspaces.add(workspace)
-      } catch (error) {
-        await rm(temporary, { force: true })
-        throw error
-      }
-    }
+    await this.rememberWorkspace(workspace)
     return workspaceSummary(workspace)
+  }
+
+  private async rememberWorkspace(workspace: string) {
+    if (this.registeredWorkspaces.has(workspace)) return
+    const key = createHash("sha256").update(workspace).digest("hex")
+    const file = join(this.workspaceDirectory, `${key}.json`)
+    const temporary = `${file}.${randomUUID()}.tmp`
+    try {
+      await writeFile(temporary, JSON.stringify(workspace), { flag: "wx", mode: 0o600 })
+      await rename(temporary, file)
+      this.registeredWorkspaces.add(workspace)
+    } catch (error) {
+      await rm(temporary, { force: true })
+      throw error
+    }
   }
 
   private workspacePaths(): Set<string> {
@@ -215,6 +233,26 @@ export class Tasks {
     }
   }
 
+  async delete(id: string): Promise<void> {
+    if (!this.records.has(id)) return
+    const task = this.record(id)
+    if (task.controller) throw new Error("请先停止会话再删除")
+    if (task.savingModel) throw new Error("正在保存模型选择")
+
+    const deleted = join(this.directory, deletedTaskPrefix + task.id)
+    task.deleting = true
+    try {
+      await this.rememberWorkspace(task.workspace)
+      await rename(join(this.directory, task.id), deleted)
+      this.records.delete(task.id)
+    } finally {
+      task.deleting = false
+    }
+    task.session?.dispose()
+    clearTimeout(task.timer)
+    await purgeDeletedTask(deleted)
+  }
+
   private async saveRecord({ id, workspace, createdAt }: Pick<Task, "id" | "workspace" | "createdAt">, model: ModelRef | null) {
     const file = join(this.directory, id, "task.json")
     const temporary = `${file}.${randomUUID()}.tmp`
@@ -237,6 +275,7 @@ export class Tasks {
   private record(id: string): Task {
     const task = this.records.get(id)
     if (!task) throw new Error("找不到这个任务")
+    if (task.deleting) throw new Error("正在删除会话")
     return task
   }
 

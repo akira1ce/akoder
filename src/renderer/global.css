@@ -25,6 +25,11 @@
 @layer base {
   :root {
     color-scheme: light;
+    scrollbar-color: color-mix(in srgb, var(--color-muted) 65%, transparent) transparent;
+  }
+
+  * {
+    scrollbar-width: thin;
   }
 
   html,

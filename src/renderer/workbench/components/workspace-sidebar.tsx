@@ -1,9 +1,10 @@
 import * as Collapsible from "@animate-ui/react/primitives/radix-ui/collapsible"
-import { ChevronRight, FolderPlus, MessageSquare, Plus, Settings, Terminal } from "lucide-react"
+import { ChevronRight, FolderPlus, MessageSquare, Plus, Settings, Terminal, Trash2 } from "lucide-react"
 import { useImperativeHandle, useRef, useState, type Ref } from "react"
 import { Link } from "react-router"
 import type { TaskSummary } from "../../../shared/workbench.ts"
 import { Button } from "../../components/button.tsx"
+import { DeleteDialog, type DeleteDialogHandle } from "../../components/delete-dialog.tsx"
 import { taskStatus } from "../constant.ts"
 import { useWorkbench } from "../store.ts"
 
@@ -19,16 +20,19 @@ interface SidebarProps {
   addWorkspace(): void
   selectTask(id: string): void
   createTask(workspacePath: string): void
+  deleteTask(id: string): Promise<void>
   ref: Ref<WorkspaceSidebarHandle>
 }
 
 export function WorkspaceSidebar({
-  taskId, workspacePath, canCreate, addingWorkspace, addWorkspace, selectTask, createTask, ref,
+  taskId, workspacePath, canCreate, addingWorkspace, addWorkspace, selectTask, createTask, deleteTask, ref,
 }: SidebarProps) {
   const workspaces = useWorkbench((state) => state.workspaces)
   const tasks = useWorkbench((state) => state.tasks)
   const [collapsed, setCollapsed] = useState(() => new Set<string>())
   const rows = useRef(new Map<string, HTMLLIElement>())
+  const addButton = useRef<HTMLButtonElement>(null)
+  const removal = useRef<DeleteDialogHandle>(null)
   const sessions = new Map<string, TaskSummary[]>()
   for (const task of tasks) {
     const group = sessions.get(task.workspace)
@@ -61,7 +65,7 @@ export function WorkspaceSidebar({
           <Terminal size={17} className="shrink-0 text-muted" />
           <span className="text-sm font-semibold tracking-tight">Akoder</span>
         </div>
-        <Button variant="ghost" size="sm" icon={<FolderPlus />} disabled={!canCreate} onClick={addWorkspace} className="font-medium sm:justify-start">
+        <Button ref={addButton} variant="ghost" size="sm" icon={<FolderPlus />} disabled={!canCreate} onClick={addWorkspace} className="font-medium sm:justify-start">
           {addingWorkspace ? "正在选择…" : "添加工作区"}
         </Button>
       </div>
@@ -103,7 +107,10 @@ export function WorkspaceSidebar({
                     {group ? (
                       <ul className="mt-0.5 space-y-0.5 pl-4">
                         {group.map((session) => (
-                          <li key={session.id}>
+                          <li
+                            key={session.id}
+                            className={`group/session flex min-w-0 items-center gap-0.5 rounded-lg ${session.id === taskId ? "bg-accent-soft" : "hover:bg-accent-soft/65"}`}
+                          >
                             <Button
                               variant="ghost"
                               size="sm"
@@ -111,7 +118,7 @@ export function WorkspaceSidebar({
                               aria-current={session.id === taskId ? "page" : undefined}
                               title={session.title}
                               onClick={() => selectTask(session.id)}
-                              className={`w-full min-w-0 justify-start text-left text-[13px] font-normal focus-visible:-outline-offset-2 ${session.id === taskId ? "bg-accent-soft" : "not-disabled:hover:bg-accent-soft/65"}`}
+                              className="min-w-0 flex-1 justify-start text-left text-[13px] font-normal not-disabled:hover:bg-transparent focus-visible:-outline-offset-2"
                             >
                               <span className="truncate">{session.title}</span>
                               {session.status !== "idle" && (
@@ -121,6 +128,21 @@ export function WorkspaceSidebar({
                                 </span>
                               )}
                             </Button>
+                            <Button
+                              variant="ghost"
+                              type="error"
+                              size="sm"
+                              icon={<Trash2 className="size-3.5" />}
+                              aria-label={`删除会话 ${session.title}`}
+                              aria-haspopup="dialog"
+                              disabled={session.status === "running" || session.status === "waiting"}
+                              className="text-muted not-disabled:hover:text-danger focus-visible:-outline-offset-2 [@media(hover:hover)]:opacity-0 group-hover/session:opacity-100 group-focus-within/session:opacity-100"
+                              onClick={(event) => removal.current?.open(
+                                event.currentTarget,
+                                session.id,
+                                `将永久删除“${session.title}”的会话历史和草稿。`,
+                              )}
+                            />
                           </li>
                         ))}
                       </ul>
@@ -139,6 +161,7 @@ export function WorkspaceSidebar({
           <Link to="/settings">设置</Link>
         </Button>
       </div>
+      <DeleteDialog label="删除会话" fallback={addButton} ref={removal} onDelete={deleteTask} />
     </aside>
   )
 }
