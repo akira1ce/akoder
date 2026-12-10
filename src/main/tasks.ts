@@ -17,6 +17,8 @@ import { parseModelRef, type Providers } from "./providers.ts"
 type Message = AgentSession["messages"][number]
 type TaskModels = Pick<Providers, "defaultModel" | "getModel">
 type ResolvedModel = NonNullable<ReturnType<TaskModels["getModel"]>>
+type ToolActivity = Extract<Activity, { role: "tool" }>
+type ToolOutput = Pick<ToolActivity, "text" | "status">
 type PendingApproval = {
   request: Approval
   decision: Promise<boolean>
@@ -37,6 +39,7 @@ interface Task {
   pending?: PendingApproval
   writing: boolean
   partial?: Message
+  toolResults: Map<string, ToolOutput>
   revision: number
   timer?: ReturnType<typeof setTimeout>
   error: string | null
@@ -47,9 +50,15 @@ function textOf(content: string | readonly { type: string; text?: string }[]): s
     .map((block) => block.text).join("")
 }
 
-function activity(messages: readonly Message[]): Activity[] {
+function toolOutput(content: Parameters<typeof textOf>[0], details: unknown, isError: boolean): ToolOutput {
+  const patch = (details as { patch?: unknown } | undefined)?.patch
+  const text = typeof patch === "string" ? patch : textOf(content)
+  return { text: text.length > 8000 ? text.slice(0, 8000) + "\n…" : text, status: isError ? "error" : "done" }
+}
+
+function activity(messages: readonly Message[], toolResults: ReadonlyMap<string, ToolOutput>): Activity[] {
   const entries: Activity[] = []
-  const tools = new Map<string, Extract<Activity, { role: "tool" }>>()
+  const tools = new Map<string, ToolActivity>()
   for (const [index, message] of messages.entries()) {
     if (message.role === "user" || message.role === "assistant") {
       const text = textOf(message.content)
@@ -77,12 +86,12 @@ function activity(messages: readonly Message[]): Activity[] {
     }
     if (message.role === "toolResult") {
       const tool = tools.get(message.toolCallId)
-      if (!tool) continue
-      const details = message.details as { patch?: unknown } | undefined
-      const text = typeof details?.patch === "string" ? details.patch : textOf(message.content)
-      tool.text = text.length > 8000 ? text.slice(0, 8000) + "\n…" : text
-      tool.status = message.isError ? "error" : "done"
+      if (tool) Object.assign(tool, toolOutput(message.content, message.details, message.isError))
     }
+  }
+  for (const [id, output] of toolResults) {
+    const tool = tools.get(id)
+    if (tool?.status === "running") Object.assign(tool, output)
   }
   return entries
 }
@@ -146,7 +155,7 @@ export class Tasks {
   private add(id: string, workspace: string, createdAt: number, model: ModelRef | null): Task {
     const history = SessionManager.continueRecent(workspace, join(this.directory, id, "session"))
     const task: Task = {
-      id, workspace, createdAt, model, history, error: null, revision: 0, writing: false,
+      id, workspace, createdAt, model, history, error: null, revision: 0, writing: false, toolResults: new Map(),
     }
     this.records.set(id, task)
     return task
@@ -253,7 +262,10 @@ export class Tasks {
       ...this.summary(task, messages),
       model: task.model,
       revision: task.revision,
-      entries: activity(task.partial && messages.at(-1) !== task.partial ? [...messages, task.partial] : messages),
+      entries: activity(
+        task.partial && messages.at(-1) !== task.partial ? [...messages, task.partial] : messages,
+        task.toolResults,
+      ),
       approval: task.pending?.request ?? null,
       error: task.error,
     }
@@ -314,6 +326,11 @@ export class Tasks {
     session.subscribe((event) => {
       if (event.type === "message_update") task.partial = event.message
       if (event.type === "message_end") task.partial = undefined
+      if (event.type === "tool_execution_end") {
+        const result = event.result
+        task.toolResults.set(event.toolCallId, toolOutput(result?.content ?? [], result?.details, event.isError))
+      }
+      if (event.type === "turn_end") task.toolResults.clear()
       task.timer ??= setTimeout(() => this.publish(task), 32)
     })
     task.session = session
@@ -354,6 +371,7 @@ export class Tasks {
       task.pending?.settle(false)
       task.writing = false
       task.partial = undefined
+      task.toolResults.clear()
       task.controller = undefined
       task.run = undefined
       this.publish(task)

@@ -1,54 +1,15 @@
-import * as Collapsible from "@animate-ui/react/primitives/radix-ui/collapsible";
-import { ChevronRight, FileDiff } from "lucide-react";
+import { FileDiff } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type {
-  Activity,
-  Approval,
-  WorkbenchApi,
-} from "../../../shared/workbench.ts";
+import type { Approval, WorkbenchApi } from "../../../shared/workbench.ts";
 import { errorText } from "../../error-text.ts";
-import { toolName, toolStatus } from "../constant.ts";
+import { groupToolCalls } from "../conversation.ts";
 import { useWorkbench, workbenchActions } from "../store.ts";
+import { MarkdownMessage } from "./markdown-message.tsx";
+import { ToolCallGroup } from "./tool-call-group.tsx";
 
 interface TaskConversationProps {
   api: WorkbenchApi;
   taskId: string;
-}
-
-function ToolResult({ item }: { item: Extract<Activity, { role: "tool" }> }) {
-  const status = toolStatus[item.status];
-  return (
-    <li>
-      <Collapsible.Root className="overflow-hidden rounded-lg border border-line">
-        <Collapsible.Trigger className="group flex min-h-9 w-full items-center gap-2 px-3 text-left text-[13px] hover:bg-surface focus-visible:-outline-offset-2">
-          <ChevronRight
-            size={14}
-            className="shrink-0 text-muted group-data-[state=open]:rotate-90 motion-safe:transition-transform"
-          />
-          <span className="shrink-0 font-medium">
-            {toolName.get(item.name) ?? item.name}
-          </span>
-          {item.path && (
-            <code title={item.path} className="truncate text-xs text-muted">
-              {item.path}
-            </code>
-          )}
-          <span className={`ml-auto shrink-0 text-xs ${status.color}`}>
-            {status.label}
-          </span>
-        </Collapsible.Trigger>
-        <Collapsible.Content>
-          <pre
-            tabIndex={0}
-            className="max-h-60 overflow-auto border-t border-line bg-surface px-3 py-2.5 text-xs leading-6 whitespace-pre-wrap wrap-anywhere focus-visible:-outline-offset-2"
-          >
-            {item.text ||
-              (item.status === "running" ? "正在执行工具…" : "无工具输出")}
-          </pre>
-        </Collapsible.Content>
-      </Collapsible.Root>
-    </li>
-  );
 }
 
 function ApprovalCard({
@@ -126,6 +87,9 @@ function ApprovalCard({
 
 export function TaskConversation({ api, taskId }: TaskConversationProps) {
   const task = useWorkbench((state) => state.views[taskId]);
+  const rows = task ? groupToolCalls(task.entries, task.status) : [];
+  const streamingId =
+    task?.status === "running" ? task.entries.at(-1)?.id : undefined;
   const viewport = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const [attempt, setAttempt] = useState(0);
@@ -196,35 +160,29 @@ export function TaskConversation({ api, taskId }: TaskConversationProps) {
         )}
         {task && (
           <>
-            {task.entries.length > 0 && (
+            {rows.length > 0 && (
               <ol
                 aria-label="任务对话"
                 className="flex flex-col gap-4 sm:gap-5"
               >
-                {task.entries.map((item) =>
-                  item.role === "tool" ? (
-                    <ToolResult key={item.id} item={item} />
+                {rows.map((item) =>
+                  item.role === "tools" ? (
+                    <ToolCallGroup key={item.id} group={item} />
                   ) : (
                     <li
                       key={item.id}
                       className={
                         item.role === "user"
-                          ? "ml-auto max-w-[88%] rounded-2xl bg-surface px-4 py-2.5"
+                          ? "ml-auto min-w-0 max-w-[88%] rounded-2xl bg-surface px-4 py-2.5"
                           : "min-w-0"
                       }
                     >
-                      <p
-                        className={
-                          item.role === "user"
-                            ? "sr-only"
-                            : "mb-1 truncate text-xs font-medium text-muted"
+                      <MarkdownMessage
+                        text={item.text || "正在回复…"}
+                        streaming={
+                          item.role === "assistant" && item.id === streamingId
                         }
-                      >
-                        {item.role === "user" ? "你" : item.modelId || "助手"}
-                      </p>
-                      <p className="text-sm leading-7 whitespace-pre-wrap wrap-anywhere">
-                        {item.text || "正在回复…"}
-                      </p>
+                      />
                     </li>
                   ),
                 )}

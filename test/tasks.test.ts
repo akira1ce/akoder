@@ -154,6 +154,28 @@ test("cancelling a task waiting for approval leaves the workspace intact", async
   }
 })
 
+test("reports completed tool calls while a parallel call waits for approval", async () => {
+  const { root, workspace, faux, tasks, until, createTask } = await fixture()
+  try {
+    await writeFile(join(workspace, "existing.txt"), "Read finished")
+    faux.setResponses([fauxAssistantMessage([
+      fauxToolCall("write", { path: "pending.txt", content: "Proposed change" }),
+      fauxToolCall("read", { path: "existing.txt" }),
+    ], { stopReason: "toolUse" })])
+    const task = await createTask()
+    const updated = until((view) => view.id === task.id && view.status === "waiting"
+      && view.entries.some((item) => item.role === "tool" && item.name === "read" && item.status === "done"))
+    tasks.start(task.id, "Read and write in parallel")
+    const view = await updated
+    assert.ok(view.approval)
+    assert.ok(view.entries.some((item) => item.role === "tool" && item.name === "write" && item.status === "running"))
+    assert.ok(view.entries.some((item) => item.role === "tool" && item.text.includes("Read finished")))
+  } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("a workspace cannot include or enter the application's private storage", async () => {
   const { root, tasks } = await fixture()
   try {

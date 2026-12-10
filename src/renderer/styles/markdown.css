@@ -1,0 +1,51 @@
+.markdown {
+  @apply min-w-0 text-sm leading-7 wrap-anywhere;
+
+  p {
+    @apply whitespace-pre-wrap;
+  }
+
+  h1 {
+    @apply text-xl leading-snug tracking-tight;
+  }
+
+  h2 {
+    @apply text-lg leading-snug tracking-tight;
+  }
+
+  h3 {
+    @apply text-base leading-snug;
+  }
+
+  :not(pre) > code {
+    @apply bg-accent-soft text-[.9em];
+  }
+
+  blockquote {
+    @apply border-line text-muted;
+  }
+
+  [data-streamdown="code-block"],
+  [data-streamdown="table-wrapper"],
+  tr {
+    @apply border-line;
+  }
+
+  [data-streamdown="code-block-body"],
+  [data-streamdown="table-wrapper"] > div {
+    @apply border-line bg-canvas;
+  }
+
+  [data-streamdown="code-block-header"] {
+    @apply text-muted;
+  }
+
+  thead {
+    @apply bg-surface;
+  }
+
+  table,
+  tbody {
+    @apply divide-line;
+  }
+}

@@ -1,6 +1,6 @@
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { app, BrowserWindow, dialog, ipcMain, safeStorage } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron"
 import { Settings } from "./settings.ts"
 
 let window: BrowserWindow | undefined
@@ -22,7 +22,15 @@ function openWindow() {
     },
   })
   window = desktop
-  desktop.webContents.setWindowOpenHandler(() => ({ action: "deny" }))
+  desktop.webContents.setWindowOpenHandler(({ url, disposition, postBody }) => {
+    const destination = URL.parse(url)
+    if (!postBody && (disposition === "foreground-tab" || disposition === "background-tab") &&
+      destination && (destination.protocol === "https:" || destination.protocol === "http:") &&
+      !destination.username && !destination.password) {
+      void shell.openExternal(destination.href).catch(() => console.warn("无法打开外部链接"))
+    }
+    return { action: "deny" }
+  })
   desktop.webContents.on("will-navigate", (event) => event.preventDefault())
   desktop.once("ready-to-show", () => desktop.show())
   desktop.once("closed", () => { window = undefined })
