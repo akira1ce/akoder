@@ -1,5 +1,7 @@
 import type { ModelRef, ProviderView, SaveProviderInput } from "./providers.ts"
 
+export const maxClipboardFileBytes = 20 * 1024 * 1024
+
 export type TaskStatus = "idle" | "running" | "waiting" | "error"
 
 export interface Workspace {
@@ -77,6 +79,8 @@ export interface WorkbenchApi {
   getTask(taskId: string): Promise<TaskView>
   getTaskHistory(taskId: string, before: string): Promise<HistoryPage>
   getChangeDiff(taskId: string, changesId: string, fileId: string): Promise<string>
+  searchTaskFiles(taskId: string, query: string): Promise<string[]>
+  saveTaskAttachment(taskId: string, name: string, data: ArrayBuffer): Promise<string>
   setTaskModel(taskId: string, model: ModelRef): Promise<TaskUpdate>
   compactTask(taskId: string): Promise<void>
   runTask(taskId: string, prompt: string): Promise<TaskUpdate>

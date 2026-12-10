@@ -1,7 +1,7 @@
 import type { TaskStatus } from "../../shared/workbench.ts"
 import type { Draft } from "./types.ts"
 
-export const emptyDraft: Draft = { text: "", pending: null, error: null }
+export const emptyDraft: Draft = { parts: [], pending: null, error: null }
 
 export const taskStatus = {
   idle: { label: "就绪", dot: "bg-muted/70" },

@@ -96,65 +96,88 @@ function fileStat(path: string) {
   return lstatSync(path, { bigint: true, throwIfNoEntry: false })
 }
 
+function checkPath(scope: string, path: string) {
+  const name = relative(scope, path)
+  if (name === ".." || name.startsWith(`..${sep}`) || isAbsolute(name)) {
+    throw new Error("只能访问工作区内的文件。")
+  }
+  if (path.split(sep).some(isGitMetadata)) {
+    throw new Error("禁止访问 Git 元数据。")
+  }
+}
+
+function locatePath(scope: string, path: string, allowMissing = false): { path: string; existing: string } {
+  checkPath(scope, path)
+  let canonical: string
+  try {
+    canonical = realpathSync.native(path)
+  } catch (error) {
+    if (!allowMissing || path === scope || !hasCode(error, "ENOENT") || fileStat(path)) throw error
+    const parent = locatePath(scope, dirname(path), true)
+    return { path: join(parent.path, basename(path)), existing: parent.existing }
+  }
+  checkPath(scope, canonical)
+  return { path: canonical, existing: canonical }
+}
+
+function regularFile(scope: string, path: string): string {
+  const target = locatePath(scope, path).path
+  if (!fileStat(target)?.isFile()) throw new Error("请选择普通文件。")
+  return target
+}
+
+async function scopedRipgrep(scope: string, path: string, directory: boolean, signal?: AbortSignal): Promise<string> {
+  const executable = await ripgrepPath()
+  const original = fileStat(path)
+  // Ripgrep loads linked ignore files even when it skips links during the search.
+  const directories = directory ? [path] : []
+  while (directories.length) {
+    signal?.throwIfAborted()
+    const dir = locatePath(scope, directories.pop()!).path
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (isGitMetadata(entry.name)) continue
+      const name = join(dir, entry.name)
+      if (entry.isDirectory()) directories.push(name)
+      if (!entry.isFile() && /^\.(?:gitignore|ignore|rgignore)$/i.test(entry.name)) regularFile(scope, name)
+    }
+  }
+  signal?.throwIfAborted()
+  if (locatePath(scope, path).path !== path || identity(fileStat(path)) !== identity(original)) {
+    throw new Error("搜索路径已变化。")
+  }
+  return executable
+}
+
+async function* workspaceFilePaths(workspace: string, directory: string, signal?: AbortSignal) {
+  const executable = await scopedRipgrep(workspace, directory, true, signal)
+  const flags = [...searchOptions, "--files", "--null", ...gitExclusions, "--", "."]
+  for await (const record of searchRecords(executable, flags, directory, "\0", signal)) {
+    yield record.replace(/^\.[/\\]/, "")
+  }
+}
+
+export async function listWorkspaceFiles(workspace: string) {
+  const files: string[] = []
+  for await (const path of workspaceFilePaths(workspace, workspace)) files.push(path.split(sep).join("/"))
+  return files.sort()
+}
+
 export function createFileTools(
   workspace: string,
   approve: (change: FileChange, signal: AbortSignal | undefined) => Promise<boolean>,
   committed?: (change: FileCommit) => void,
+  attachments?: string,
 ): ToolDefinition[] {
-  function checkPath(path: string) {
-    const name = relative(workspace, path)
-    if (name === ".." || name.startsWith(`..${sep}`) || isAbsolute(name)) {
-      throw new Error("只能访问工作区内的文件。")
-    }
-    if (path.split(sep).some(isGitMetadata)) {
-      throw new Error("禁止访问 Git 元数据。")
-    }
+  function locate(path: string, allowMissing = false) {
+    return locatePath(workspace, path, allowMissing)
   }
 
-  function locate(path: string, allowMissing = false): { path: string; existing: string } {
-    checkPath(path)
-    let canonical: string
-    try {
-      canonical = realpathSync.native(path)
-    } catch (error) {
-      if (!allowMissing || path === workspace || !hasCode(error, "ENOENT") || fileStat(path)) throw error
-      const parent = locate(dirname(path), true)
-      return { path: join(parent.path, basename(path)), existing: parent.existing }
-    }
-    checkPath(canonical)
-    return { path: canonical, existing: canonical }
+  function readScope(path: string) {
+    return attachments && dirname(path) === attachments ? attachments : workspace
   }
 
-  function regularFile(path: string): string {
-    const target = locate(path).path
-    if (!fileStat(target)?.isFile()) throw new Error("请选择普通文件。")
-    return target
-  }
-
-  async function scopedRipgrep(path: string, directory: boolean, signal?: AbortSignal): Promise<string> {
-    const executable = await ripgrepPath()
-    const original = fileStat(path)
-    // Ripgrep loads linked ignore files even when it skips links during the search.
-    const directories = directory ? [path] : []
-    while (directories.length) {
-      signal?.throwIfAborted()
-      const dir = locate(directories.pop()!).path
-      for (const entry of await readdir(dir, { withFileTypes: true })) {
-        if (isGitMetadata(entry.name)) continue
-        const name = join(dir, entry.name)
-        if (entry.isDirectory()) directories.push(name)
-        if (!entry.isFile() && /^\.(?:gitignore|ignore|rgignore)$/i.test(entry.name)) regularFile(name)
-      }
-    }
-    signal?.throwIfAborted()
-    if (locate(path).path !== path || identity(fileStat(path)) !== identity(original)) {
-      throw new Error("搜索路径已变化。")
-    }
-    return executable
-  }
-
-  async function openFile(path: string) {
-    const handle = await open(regularFile(path), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  async function openFile(path: string, scope = workspace) {
+    const handle = await open(regularFile(scope, path), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     try {
       if (!(await handle.stat()).isFile()) throw new Error("请选择普通文件。")
       return handle
@@ -164,8 +187,8 @@ export function createFileTools(
     }
   }
 
-  async function readWorkspaceFile(path: string): Promise<Buffer> {
-    const handle = await openFile(path)
+  async function readFile(path: string, scope = workspace): Promise<Buffer> {
+    const handle = await openFile(path, scope)
     try {
       return await handle.readFile()
     } finally {
@@ -179,7 +202,7 @@ export function createFileTools(
     const parent = stats ? dirname(path) : existing
     const parentStats = fileStat(parent)
     if (!parentStats?.isDirectory() || (stats && !stats.isFile())) throw new Error("请选择普通文件。")
-    const data = stats ? await readWorkspaceFile(path) : Buffer.alloc(0)
+    const data = stats ? await readFile(path) : Buffer.alloc(0)
     if (!isUtf8(data) || data.includes(0)) throw new Error("只能修改 UTF-8 文本文件。")
     return { path, stats, parent, parentStats, data }
   }
@@ -245,11 +268,11 @@ export function createFileTools(
 
   const read = createReadToolDefinition(workspace, {
     operations: {
-      access: async (path) => access(regularFile(path), constants.R_OK),
-      readFile: readWorkspaceFile,
-      detectImageMimeType: async (path) => detectSupportedImageMimeTypeFromFile(regularFile(path)),
+      access: async (path) => access(regularFile(readScope(path), path), constants.R_OK),
+      readFile: (path) => readFile(path, readScope(path)),
+      detectImageMimeType: async (path) => detectSupportedImageMimeTypeFromFile(regularFile(readScope(path), path)),
       async *createReadStream(path) {
-        const handle = await openFile(path)
+        const handle = await openFile(path, readScope(path))
         try {
           const { size } = await handle.stat()
           yield* handle.createReadStream({ end: size > 0 ? size - 1 : undefined, autoClose: false })
@@ -271,20 +294,17 @@ export function createFileTools(
     },
   })
 
-  function withScopedPath(tool: ToolDefinition, allowMissing = false): ToolDefinition {
-    return {
-      ...tool,
-      async execute(id, input, signal, onUpdate, ctx) {
-        signal?.throwIfAborted()
-        const args = input as { path?: string }
-        const target = locate(resolve(workspace, args.path || "."), allowMissing).path
-        return tool.execute(id, { ...args, path: "." }, signal, onUpdate, { ...ctx, cwd: target })
-      },
-    }
-  }
-
   return [
-    withScopedPath(defineTool(read), true),
+    defineTool({
+      ...read,
+      ...(attachments && { description: read.description + " Also accepts absolute paths to read-only clipboard attachments in this session." }),
+      async execute(id, args, signal, onUpdate, ctx) {
+        signal?.throwIfAborted()
+        const input = resolve(workspace, args.path || ".")
+        const target = locatePath(readScope(input), input, true).path
+        return read.execute(id, { ...args, path: "." }, signal, onUpdate, { ...ctx, cwd: target })
+      },
+    }),
     defineTool({
       ...write,
       execute(id, args, signal, onUpdate, ctx) {
@@ -304,7 +324,7 @@ export function createFileTools(
         let before: Awaited<ReturnType<typeof snapshot>>
         const tool = createEditToolDefinition(workspace, {
           operations: {
-            access: async (path) => access(regularFile(path), constants.R_OK | constants.W_OK),
+            access: async (path) => access(regularFile(workspace, path), constants.R_OK | constants.W_OK),
             readFile: async (path) => {
               before = await snapshot(path, false)
               return before.data
@@ -323,7 +343,7 @@ export function createFileTools(
       async execute(_id, { path }, signal) {
         signal?.throwIfAborted()
         const input = resolve(workspace, path)
-        checkPath(input)
+        checkPath(workspace, input)
         if (fileStat(input)?.isSymbolicLink()) throw new Error("请选择普通文件。")
         const before = await snapshot(input, false)
         const name = displayPath(before.path)
@@ -344,7 +364,7 @@ export function createFileTools(
         signal?.throwIfAborted()
         const input = resolve(workspace, path)
         const destination = resolve(workspace, to)
-        checkPath(input)
+        checkPath(workspace, input)
         if (fileStat(input)?.isSymbolicLink()) throw new Error("请选择普通文件。")
         const before = await snapshot(input, false)
         const after = await snapshot(destination, true)
@@ -390,7 +410,7 @@ export function createFileTools(
         const stats = fileStat(target)
         const directory = stats?.isDirectory() ?? false
         if (!directory && !stats?.isFile()) throw new Error("请选择普通文件或文件夹。")
-        const executable = await scopedRipgrep(target, directory, signal)
+        const executable = await scopedRipgrep(workspace, target, directory, signal)
         const context = Math.max(0, Math.min(Math.floor(args.context ?? 0), Number.MAX_SAFE_INTEGER))
         const limit = Math.max(1, Math.min(Math.floor(args.limit ?? 100), Number.MAX_SAFE_INTEGER))
         const flags = [...searchOptions, "--json", "--line-number", "--context", String(context)]
@@ -449,13 +469,10 @@ export function createFileTools(
           operations: {
             exists: (dir) => fileStat(dir)?.isDirectory() ?? false,
             async glob(pattern, dir, { limit }) {
-              const executable = await scopedRipgrep(dir, true, signal)
               const normalized = (sep === "\\" ? pattern.replaceAll("\\", "/") : pattern).replace(/^(?:\.\/)+/, "")
               const ignoreCase = normalized === normalized.toLowerCase()
               const paths: string[] = []
-              const flags = [...searchOptions, "--files", "--null", ...gitExclusions, "--", "."]
-              for await (const record of searchRecords(executable, flags, dir, "\0", signal)) {
-                const path = record.replace(/^\.[/\\]/, "")
+              for await (const path of workspaceFilePaths(workspace, dir, signal)) {
                 const subject = isAbsolute(normalized) ? resolve(dir, path) : normalized.includes("/") ? path : basename(path)
                 if (!matchesGlob(ignoreCase ? subject.toLowerCase() : subject, normalized)) continue
                 paths.push(path)

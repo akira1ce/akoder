@@ -6,8 +6,10 @@ import type { WorkbenchApi } from "../../../shared/workbench.ts"
 import { Button } from "../../components/button.tsx"
 import { errorText } from "../../error-text.ts"
 import { useSettings } from "../../settings/store.ts"
+import { composerPrompt } from "../composer-content.ts"
 import { emptyDraft } from "../constant.ts"
 import { useWorkbench, workbenchActions } from "../store.ts"
+import { ComposerInput } from "./composer-input.tsx"
 import { ContextControl } from "./context-control.tsx"
 import { ModelPicker } from "./model-picker.tsx"
 
@@ -29,7 +31,8 @@ export function Composer({ api, taskId }: ComposerProps) {
   const modelLabel = provider && selected ? `${selected.name} · ${provider.name}`
     : model ? `${model.modelId}（不可用）` : "选择模型"
   const canEdit = Boolean(status)
-  const canSend = canEdit && Boolean(selected) && !active && !draft.pending && Boolean(draft.text.trim())
+  const prompt = composerPrompt(draft.parts)
+  const canSend = canEdit && Boolean(selected) && !active && !draft.pending && Boolean(prompt)
   const canCompact = Boolean(selected) && (context?.tokens ?? 0) > 0 && !active && !draft.pending
   const canCancel = active && (!draft.pending || draft.pending === "compact")
   const actionLabel = active ? "停止任务" : "发送指令"
@@ -56,8 +59,8 @@ export function Composer({ api, taskId }: ComposerProps) {
     })
     try {
       if (action === "send") {
-        workbenchActions.receiveTask(await api.runTask(taskId, draft.text.trim()))
-        workbenchActions.updateDraft(taskId, { text: "" })
+        workbenchActions.receiveTask(await api.runTask(taskId, prompt))
+        workbenchActions.updateDraft(taskId, { parts: [] })
       } else {
         await api.cancelTask(taskId)
       }
@@ -89,20 +92,13 @@ export function Composer({ api, taskId }: ComposerProps) {
         className="content-width rounded-2xl border border-line bg-canvas shadow-xs focus-within:border-focus/65 focus-within:ring-2 focus-within:ring-focus/15"
         onSubmit={(event) => { event.preventDefault(); void submit("send") }}
       >
-        <textarea
-          aria-label="输入任务指令"
-          rows={2}
-          className="block w-full resize-none rounded-t-2xl px-4 pt-3 text-sm leading-6 outline-none placeholder:text-muted"
-          placeholder={canEdit ? "描述你想在工作区完成的工作…" : "打开或新建会话后即可输入指令"}
+        <ComposerInput
+          key={taskId}
+          api={api}
+          taskId={taskId}
+          draft={draft}
           disabled={!canEdit}
-          readOnly={draft.pending === "send"}
-          value={draft.text}
-          onChange={(event) => { if (taskId) workbenchActions.updateDraft(taskId, { text: event.target.value, error: null }) }}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || !canSend) return
-            event.preventDefault()
-            event.currentTarget.form?.requestSubmit()
-          }}
+          canSend={canSend}
         />
         {draft.error && <p role="alert" className="px-4 pb-2 text-sm text-danger wrap-anywhere">{draft.error}</p>}
         <div className="flex min-h-11 items-center gap-2 px-3 pb-2">

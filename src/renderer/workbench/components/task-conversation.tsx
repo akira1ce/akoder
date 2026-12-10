@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { Approval, WorkbenchApi } from "../../../shared/workbench.ts";
 import { Button } from "../../components/button.tsx";
 import { errorText } from "../../error-text.ts";
+import { composerPrompt } from "../composer-content.ts";
 import { groupToolCalls } from "../conversation.ts";
 import { useWorkbench, workbenchActions } from "../store.ts";
 import type { ConversationRow } from "../types.ts";
@@ -96,7 +97,7 @@ export function TaskConversation({ api, taskId, viewport, onContentChange }: Tas
   const active = task?.status === "running" || task?.status === "waiting";
   const rows = active ? groupToolCalls(task.entries, task.status) : [];
   if (sending) rows.push(
-    { id: "sending-prompt", role: "user", text: draft.text.trim() },
+    { id: "sending-prompt", role: "user", text: composerPrompt(draft.parts) },
     { id: "sending-status", role: "assistant-status", text: "等待模型响应…" },
   );
   const streamingId =

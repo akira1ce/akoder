@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto"
 import { mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path"
+import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path"
 import {
   createAgentSession,
   DEFAULT_COMPACTION_SETTINGS,
@@ -12,10 +12,11 @@ import {
   type ModelRuntime,
   type SessionEntry,
 } from "@earendil-works/pi-coding-agent"
-import type { Activity, Approval, HistoryPage, TaskSummary, TaskUpdate, TaskView, Workspace } from "../shared/workbench.ts"
+import { fuzzyFilter } from "@earendil-works/pi-tui"
+import { maxClipboardFileBytes, type Activity, type Approval, type HistoryPage, type TaskSummary, type TaskUpdate, type TaskView, type Workspace } from "../shared/workbench.ts"
 import type { ModelRef } from "../shared/providers.ts"
 import { createCommandTools } from "./command-tools.ts"
-import { createFileTools } from "./file-tools.ts"
+import { createFileTools, listWorkspaceFiles } from "./file-tools.ts"
 import { parseModelRef, type Providers } from "./providers.ts"
 import { storedTurnChanges, summarizeChanges, turnChangesType, type FileCommit } from "./turn-changes.ts"
 
@@ -198,6 +199,7 @@ export class Tasks {
   private readonly notify: (task: TaskUpdate) => void
   private readonly records = new Map<string, Task>()
   private readonly registeredWorkspaces = new Set<string>()
+  private fileIndex?: { workspace: string; expiresAt: number; files: Promise<string[]> }
 
   private constructor(directory: string, models: TaskModels, notify: (task: TaskUpdate) => void) {
     this.directory = directory
@@ -419,6 +421,50 @@ export class Tasks {
     return file.patch
   }
 
+  async searchFiles(id: string, query: unknown): Promise<string[]> {
+    if (typeof query !== "string" || query.length > 1024) throw new Error("无效的文件搜索词")
+    const { workspace } = this.record(id)
+    this.checkWorkspace(workspace)
+    let index = this.fileIndex
+    if (!index || index.workspace !== workspace || index.expiresAt <= Date.now()) {
+      index = { workspace, expiresAt: Date.now() + 5_000, files: listWorkspaceFiles(workspace) }
+      this.fileIndex = index
+    }
+    try {
+      return fuzzyFilter(await index.files, query, (path) => path).slice(0, 12)
+    } catch (error) {
+      if (this.fileIndex === index) this.fileIndex = undefined
+      throw error
+    }
+  }
+
+  private attachmentDirectory(id: string) {
+    return join(this.directory, id, "attachments")
+  }
+
+  async saveAttachment(id: string, name: unknown, data: unknown): Promise<string> {
+    this.record(id)
+    if (typeof name !== "string" || !name || name.length > 1024 || !(data instanceof ArrayBuffer)) {
+      throw new Error("无效的剪贴板文件")
+    }
+    if (data.byteLength > maxClipboardFileBytes) throw new Error("剪贴板文件不能超过 20 MB")
+    const directory = this.attachmentDirectory(id)
+    await mkdir(directory, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "EEXIST") throw error
+    })
+    if (await realpath(directory) !== directory) throw new Error("附件目录的位置已变化")
+    const extension = extname(name).match(/^\.[a-z0-9]{1,12}$/i)?.[0] ?? ""
+    const path = join(directory, randomUUID() + extension)
+    try {
+      await writeFile(path, new Uint8Array(data), { flag: "wx", mode: 0o600 })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") await rm(path, { force: true })
+      throw error
+    }
+    this.record(id)
+    return path
+  }
+
   async setModel(id: string, model: ModelRef): Promise<TaskUpdate> {
     const task = this.record(id)
     if (task.controller) throw new Error("任务运行期间无法切换模型")
@@ -466,7 +512,7 @@ export class Tasks {
     await resourceLoader.reload()
     const customTools = [
       ...createFileTools(task.workspace, (change, signal) => this.approve(task, change, signal),
-        (change) => task.turn?.commits.push(change)),
+        (change) => task.turn?.commits.push(change), this.attachmentDirectory(task.id)),
       ...createCommandTools(task.workspace),
     ]
     const { session } = await createAgentSession({

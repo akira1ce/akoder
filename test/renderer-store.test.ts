@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "node:test"
+import { composerPrompt } from "../src/renderer/workbench/composer-content.ts"
 import { useWorkbench, workbenchActions } from "../src/renderer/workbench/store.ts"
 import type { Activity, TaskUpdate } from "../src/shared/workbench.ts"
 
@@ -90,15 +91,17 @@ test("retains the selected session and separate unsent drafts as session updates
   workbenchActions.receiveTask(first)
   workbenchActions.receiveTask(second)
   workbenchActions.select({ kind: "session", id: "a" })
-  workbenchActions.updateDraft("a", { text: "会话 A 草稿" })
+  const file = { name: "截图.png", path: "/data/akoder files/fixture.png" }
+  workbenchActions.updateDraft("a", { parts: ["检查 ", file] })
   workbenchActions.select({ kind: "session", id: "b" })
-  workbenchActions.updateDraft("b", { text: "会话 B 草稿" })
+  workbenchActions.updateDraft("b", { parts: ["会话 B 草稿"] })
   workbenchActions.receiveTask({ ...second, status: "waiting", revision: 2 })
 
   const { selection, drafts, views } = useWorkbench.getState()
   assert.deepEqual(selection, { kind: "session", id: "b" })
-  assert.equal(drafts.a?.text, "会话 A 草稿")
-  assert.equal(drafts.b?.text, "会话 B 草稿")
+  assert.deepEqual(drafts.a?.parts, ["检查 ", file])
+  assert.equal(composerPrompt(drafts.a!.parts), '检查 "/data/akoder files/fixture.png"')
+  assert.deepEqual(drafts.b?.parts, ["会话 B 草稿"])
   assert.equal(views.b?.status, "waiting")
 })
 
@@ -109,7 +112,7 @@ test("deleting the selected session switches within its workspace and ignores la
   workbenchActions.receiveTask(first)
   workbenchActions.receiveTask(other)
   workbenchActions.select({ kind: "session", id: first.id })
-  workbenchActions.updateDraft(first.id, { text: "草稿" })
+  workbenchActions.updateDraft(first.id, { parts: ["草稿"] })
 
   workbenchActions.removeTask(first.id)
   workbenchActions.receiveTask({ ...first, revision: first.revision + 1 })

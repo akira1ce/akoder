@@ -59,6 +59,55 @@ async function fixture() {
   return { root, workspace, faux, tasks, open, until, createTask }
 }
 
+test("file mentions match abbreviated paths across directories and respect workspace ignores", async () => {
+  const { root, workspace, tasks, createTask } = await fixture()
+  try {
+    const directory = "src/renderer/workbench/components"
+    const path = `${directory}/workbench-header.tsx`
+    await mkdir(join(workspace, directory), { recursive: true })
+    await writeFile(join(workspace, path), "")
+    await writeFile(join(workspace, directory, "workspace-sidebar.tsx"), "")
+    await writeFile(join(workspace, ".gitignore"), "renderworkheader.tsx\n")
+    await writeFile(join(workspace, "renderworkheader.tsx"), "ignored")
+    await writeFile(join(root, "external.tsx"), "outside")
+    await symlink(join(root, "external.tsx"), join(workspace, "external.tsx"))
+
+    const task = await createTask()
+    assert.equal((await tasks.searchFiles(task.id, "renderworkheader"))[0], path)
+    assert.deepEqual(await tasks.searchFiles(task.id, "external"), [])
+    assert.ok(!(await tasks.searchFiles(task.id, "")).includes("renderworkheader.tsx"))
+  } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a pasted file is readable only in its session and is removed with that session", async () => {
+  const { root, faux, tasks, until, createTask } = await fixture()
+  try {
+    const task = await createTask()
+    const other = await createTask()
+    const file = await tasks.saveAttachment(task.id, "example.txt", new TextEncoder().encode("pasted file contents").buffer)
+    assert.equal(await readFile(file, "utf8"), "pasted file contents")
+
+    async function runTool(id: string, name: string) {
+      faux.setResponses([fauxAssistantMessage(fauxToolCall(name, { path: file }), { stopReason: "toolUse" }), fauxAssistantMessage("Done")])
+      const finished = until((view) => view.id === id && view.status === "idle")
+      tasks.start(id, `Check ${file}`)
+      return (await finished).entries.find((entry) => entry.role === "tool")
+    }
+
+    assert.match((await runTool(task.id, "read"))?.text ?? "", /pasted file contents/)
+    assert.equal((await runTool(other.id, "read"))?.status, "error")
+    assert.equal((await runTool(task.id, "delete"))?.status, "error")
+    await tasks.delete(task.id)
+    await assert.rejects(readFile(file), { code: "ENOENT" })
+  } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("a background task can finish and restore while another task is running", async () => {
   const { root, faux, tasks, open, until, createTask } = await fixture()
   const firstStarted = Promise.withResolvers<void>()
