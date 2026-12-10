@@ -127,7 +127,7 @@ export function TaskConversation({ api, taskId, viewport, onContentChange }: Tas
     }
     if (item.role === "user") {
       return (
-        <li key={item.id} className="ml-auto min-w-0 max-w-[88%] rounded-2xl bg-surface px-4 py-2.5 text-sm leading-7 whitespace-pre-wrap wrap-anywhere">
+        <li key={item.id} className="ml-auto max-h-80 overflow-auto min-w-0 max-w-[88%] rounded-2xl bg-surface px-4 py-2.5 text-sm leading-7 whitespace-pre-wrap wrap-anywhere">
           {item.text}
         </li>
       );
