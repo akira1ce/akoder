@@ -1,4 +1,5 @@
 import { defaultRehypePlugins, Streamdown, type Components, type StreamdownTranslations } from "streamdown"
+import { code } from "@streamdown/code";
 
 const rehypePlugins = [defaultRehypePlugins.sanitize, defaultRehypePlugins.undoubleClobberPrefix, defaultRehypePlugins.harden]
 const components: Components = {
@@ -37,6 +38,7 @@ export function MarkdownMessage({ text, streaming }: { text: string; streaming: 
       components={components}
       rehypePlugins={rehypePlugins}
       translations={translations}
+      plugins={{code}}
       skipHtml
     >
       {text}

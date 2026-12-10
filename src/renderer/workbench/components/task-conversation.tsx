@@ -125,12 +125,16 @@ export function TaskConversation({ api, taskId, viewport, onContentChange }: Tas
         </li>
       );
     }
+    if (item.role === "user") {
+      return (
+        <li key={item.id} className="ml-auto min-w-0 max-w-[88%] rounded-2xl bg-surface px-4 py-2.5 text-sm leading-7 whitespace-pre-wrap wrap-anywhere">
+          {item.text}
+        </li>
+      );
+    }
     return (
-      <li
-        key={item.id}
-        className={item.role === "user" ? "ml-auto min-w-0 max-w-[88%] rounded-2xl bg-surface px-4 py-2.5" : "min-w-0"}
-      >
-        <MarkdownMessage text={item.text} streaming={item.role === "assistant" && item.id === streamingId} />
+      <li key={item.id} className="min-w-0">
+        <MarkdownMessage text={item.text} streaming={item.id === streamingId} />
       </li>
     );
   }, []);

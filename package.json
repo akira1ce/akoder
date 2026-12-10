@@ -19,6 +19,7 @@
     "@animate-ui/react": "2.4.6",
     "@earendil-works/pi-ai": "1.6.0",
     "@earendil-works/pi-coding-agent": "1.6.0",
+    "@streamdown/code": "^2.0.1",
     "class-variance-authority": "0.7.1",
     "diff": "8.0.4",
     "lucide-react": "1.78.0",
