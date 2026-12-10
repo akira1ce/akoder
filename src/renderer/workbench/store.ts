@@ -1,20 +1,40 @@
 import { create } from "zustand"
-import type { TaskSummary, TaskView, Workspace } from "../../shared/workbench.ts"
+import type { HistoryPage, TaskSummary, TaskUpdate, Workspace } from "../../shared/workbench.ts"
 import { emptyDraft } from "./constant.ts"
 import type { Draft, Selection } from "./types.ts"
+
+type CachedHistory =
+  | { page?: undefined; pending: Pick<TaskUpdate, "revision" | "entries">[] }
+  | { page: HistoryPage; revision: number }
 
 interface WorkbenchState {
   workspaces: Workspace[]
   tasks: TaskSummary[]
-  views: Partial<Record<string, TaskView>>
+  views: Partial<Record<string, TaskUpdate>>
+  histories: Partial<Record<string, CachedHistory>>
   removedTasks: ReadonlySet<string>
   selection: Selection | null
   drafts: Partial<Record<string, Draft>>
 }
 
 export const useWorkbench = create<WorkbenchState>()(() => ({
-  workspaces: [], tasks: [], views: {}, removedTasks: new Set(), selection: null, drafts: {},
+  workspaces: [], tasks: [], views: {}, histories: {}, removedTasks: new Set(), selection: null, drafts: {},
 }))
+
+function updateHistory(history: CachedHistory | undefined, task: TaskUpdate, initial?: HistoryPage): CachedHistory | undefined {
+  if (initial && !history?.page) {
+    const finished = history?.pending.filter((turn) => turn.revision > task.revision) ?? []
+    const page = finished.length ? { ...initial, entries: initial.entries.concat(finished.flatMap((turn) => turn.entries)) } : initial
+    return { page, revision: finished.at(-1)?.revision ?? task.revision }
+  }
+  if (!history || !task.entries.length || task.status === "running" || task.status === "waiting") return history
+  const { revision, entries } = task
+  if (history.page) {
+    return revision > history.revision ? { revision, page: { ...history.page, entries: history.page.entries.concat(entries) } } : history
+  }
+  if (revision <= (history.pending.at(-1)?.revision ?? -1)) return history
+  return { pending: [...history.pending, { revision, entries }] }
+}
 
 export const workbenchActions = {
   load({ workspaces, tasks }: Pick<WorkbenchState, "workspaces" | "tasks">) {
@@ -39,12 +59,21 @@ export const workbenchActions = {
       }
     })
   },
-  receiveTask(task: TaskView) {
+  beginHistory(id: string) {
+    useWorkbench.setState((state) => {
+      if (state.removedTasks.has(id) || state.histories[id]?.page) return state
+      return { histories: { ...state.histories, [id]: { pending: [] } } }
+    })
+  },
+  receiveTask(task: TaskUpdate, initial?: HistoryPage) {
     useWorkbench.setState((state) => {
       const { id, title, workspace, createdAt, status } = task
       if (state.removedTasks.has(id)) return state
+      const oldHistory = state.histories[id]
+      const history = updateHistory(oldHistory, task, initial)
+      const histories = history === oldHistory ? state.histories : { ...state.histories, [id]: history }
       const previous = state.views[id]
-      if (previous && previous.revision >= task.revision) return state
+      if (previous && previous.revision >= task.revision) return histories === state.histories ? state : { histories }
 
       const summary = { id, title, workspace, createdAt, status }
       const existing = state.tasks.find((item) => item.id === id)
@@ -54,7 +83,15 @@ export const workbenchActions = {
       } else if (existing.title !== title || existing.workspace !== workspace || existing.status !== status) {
         tasks = tasks.map((item) => (item.id === id ? summary : item))
       }
-      return { tasks, views: { ...state.views, [id]: task } }
+      return { tasks, views: { ...state.views, [id]: task }, histories }
+    })
+  },
+  prependHistory(id: string, before: string, older: HistoryPage) {
+    useWorkbench.setState((state) => {
+      const history = state.histories[id]
+      if (!history?.page || history.page.before !== before) return state
+      const page = { entries: older.entries.concat(history.page.entries), before: older.before }
+      return { histories: { ...state.histories, [id]: { ...history, page } } }
     })
   },
   select(selection: Selection) {
@@ -67,8 +104,10 @@ export const workbenchActions = {
 
       const tasks = state.tasks.filter((item) => item.id !== id)
       const views = { ...state.views }
+      const histories = { ...state.histories }
       const drafts = { ...state.drafts }
       delete views[id]
+      delete histories[id]
       delete drafts[id]
 
       let selection = state.selection
@@ -76,7 +115,7 @@ export const workbenchActions = {
         const next = tasks.find((item) => item.workspace === task.workspace)
         selection = next ? { kind: "session", id: next.id } : { kind: "workspace", path: task.workspace }
       }
-      return { tasks, views, drafts, selection, removedTasks: new Set(state.removedTasks).add(id) }
+      return { tasks, views, histories, drafts, selection, removedTasks: new Set(state.removedTasks).add(id) }
     })
   },
   updateDraft(id: string, updates: Partial<Draft>) {

@@ -12,7 +12,7 @@ import {
 } from "@earendil-works/pi-ai"
 import { ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent"
 import { applyPatch } from "diff"
-import type { TaskView } from "../src/shared/workbench.ts"
+import type { TaskUpdate } from "../src/shared/workbench.ts"
 import { Tasks } from "../src/main/tasks.ts"
 
 async function fixture() {
@@ -28,7 +28,7 @@ async function fixture() {
   })
   const faux = fauxProvider({ models: [{ id: "fixture-small" }, { id: "vendor/model:free" }] })
   runtime.registerNativeProvider(faux.provider)
-  const listeners = new Set<(task: TaskView) => void>()
+  const listeners = new Set<(task: TaskUpdate) => void>()
   const models = {
     defaultModel: () => ({ providerId: faux.provider.id, modelId: faux.getModel().id }),
     getModel: ({ providerId, modelId }: { providerId: string; modelId: string }) => {
@@ -41,13 +41,13 @@ async function fixture() {
   })
   const tasks = await open()
   const createTask = async () => tasks.create((await tasks.addWorkspace(workspace)).path)
-  function until(predicate: (task: TaskView) => boolean) {
-    return new Promise<TaskView>((resolve, reject) => {
+  function until(predicate: (task: TaskUpdate) => boolean) {
+    return new Promise<TaskUpdate>((resolve, reject) => {
       const timeout = setTimeout(() => {
         listeners.delete(listener)
         reject(new Error("Expected task update was not received"))
       }, 3000)
-      function listener(task: TaskView) {
+      function listener(task: TaskUpdate) {
         if (!predicate(task)) return
         clearTimeout(timeout)
         listeners.delete(listener)
@@ -88,7 +88,7 @@ test("a background task can finish and restore while another task is running", a
 
     const restored = await open()
     assert.equal(restored.list().length, 2)
-    assert.ok(restored.get(second.id).entries.some((item) => item.role === "assistant" && item.text === "Second answer"))
+    assert.ok(restored.get(second.id).history.entries.some((item) => item.role === "assistant" && item.text === "Second answer"))
   } finally {
     releaseFirst.resolve()
     await tasks.close()
@@ -126,10 +126,58 @@ test("a session keeps its selected model across turns and restart without losing
 
     const reopened = await open()
     assert.deepEqual(reopened.get(first.id).model, selected)
-    assert.deepEqual(reopened.get(first.id).entries.filter((item) => "text" in item).map((item) => item.text), [
+    assert.deepEqual(reopened.get(first.id).history.entries.filter((item) => "text" in item).map((item) => item.text), [
       "First question", "First answer", "Second question", "Second answer",
     ])
   } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("pages complete turns and publishes only the current turn", async () => {
+  const { root, faux, tasks, open, until, createTask } = await fixture()
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  try {
+    const questions = Array.from({ length: 22 }, (_, index) => `Question ${index + 1}`)
+    faux.setResponses([
+      ...questions.map((_, index) => fauxAssistantMessage(`Answer ${index + 1}`)),
+      async () => {
+        started.resolve()
+        await release.promise
+        return fauxAssistantMessage("Newest answer")
+      },
+    ])
+    const task = await createTask()
+    for (const question of questions) {
+      const finished = until((item) => item.id === task.id && item.status === "idle")
+      tasks.start(task.id, question)
+      await finished
+    }
+
+    const submitted = tasks.start(task.id, "Newest question")
+    assert.deepEqual(submitted.entries.map((entry) => entry.role), ["user", "assistant-status"])
+    await started.promise
+    const current = tasks.get(task.id)
+    const text = (entries: TaskUpdate["entries"]) => entries.flatMap((entry) => "text" in entry ? [entry.text] : [])
+    assert.equal(text(current.entries)[0], "Newest question")
+    assert.equal(current.history.entries.length, 40)
+    assert.equal(text(current.history.entries)[0], "Question 3")
+    assert.ok(current.history.before)
+    const older = tasks.getHistory(task.id, current.history.before)
+    assert.deepEqual(text(older.entries), ["Question 1", "Answer 1", "Question 2", "Answer 2"])
+    assert.equal(older.before, null)
+    assert.throws(() => tasks.getHistory(task.id, "invalid"), /历史/)
+
+    const next = until((item) => item.id === task.id && item.status === "idle")
+    release.resolve()
+    assert.deepEqual(text((await next).entries), ["Newest question", "Newest answer"])
+    const restored = await open()
+    assert.deepEqual(restored.getHistory(task.id, current.history.before), older)
+    assert.deepEqual(text(restored.get(task.id).history.entries).slice(-2), ["Newest question", "Newest answer"])
+  } finally {
+    release.resolve()
     await tasks.close()
     await rm(root, { recursive: true, force: true })
   }
@@ -164,7 +212,7 @@ test("a turn saves the net diff from multiple approved writes in its conversatio
       { path: "example.txt", kind: "modified", additions: 1, deletions: 1 },
     ])
     const reopened = await open()
-    assert.deepEqual(reopened.get(task.id).entries.at(-1), summary)
+    assert.deepEqual(reopened.get(task.id).history.entries.at(-1), summary)
     assert.equal(applyPatch("original\n", reopened.getChangeDiff(task.id, summary.id, summary.files[0].id)), "final\n")
   } finally {
     await tasks.close()
@@ -356,7 +404,7 @@ test("restoring a conversation without a saved model keeps history and requires 
     assert.deepEqual(restored.listWorkspaces(), [{ name: "workspace", path }])
     assert.equal(restored.get(id).workspace, path)
     assert.equal(restored.get(id).model, null)
-    assert.deepEqual(restored.get(id).entries.filter((item) => "text" in item).map((item) => item.text), ["Older question", "Older answer"])
+    assert.deepEqual(restored.get(id).history.entries.filter((item) => "text" in item).map((item) => item.text), ["Older question", "Older answer"])
     assert.equal((await restored.create(path)).workspace, path)
     assert.equal(await readFile(join(directory, "task.json"), "utf8"), record)
   } finally {

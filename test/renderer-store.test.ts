@@ -1,13 +1,13 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "node:test"
 import { useWorkbench, workbenchActions } from "../src/renderer/workbench/store.ts"
-import type { TaskView } from "../src/shared/workbench.ts"
+import type { Activity, TaskUpdate } from "../src/shared/workbench.ts"
 
 beforeEach(() => {
   useWorkbench.setState(useWorkbench.getInitialState(), true)
 })
 
-const first: TaskView = {
+const first: TaskUpdate = {
   id: "a",
   title: "任务 A",
   workspace: "/work/a",
@@ -30,6 +30,30 @@ test("keeps the newest snapshot for each task when a read resolves after a strea
   assert.strictEqual(views.a, first)
   assert.strictEqual(views.b, second)
   assert.equal(tasks.find((item) => item.id === "a")?.status, "running")
+})
+
+test("initial history retains turns finished during its request and merges older pages once", () => {
+  const recent: Activity = { id: "recent", role: "user", text: "Recent question" }
+  const completed: Activity = { id: "finished", role: "user", text: "Finished while loading" }
+  const older: Activity = { id: "older", role: "user", text: "Older question" }
+  workbenchActions.beginHistory(first.id)
+  workbenchActions.receiveTask({ ...first, revision: 5, status: "idle", entries: [completed] })
+  const live = { ...first, revision: 6 }
+  workbenchActions.receiveTask(live)
+  workbenchActions.receiveTask(first, { entries: [recent], before: recent.id })
+
+  const history = () => useWorkbench.getState().histories[first.id]?.page
+  assert.equal(useWorkbench.getState().views[first.id], live)
+  assert.deepEqual(history()?.entries, [recent, completed])
+  const initial = history()
+  workbenchActions.receiveTask({ ...live, revision: 7 })
+  assert.equal(history(), initial)
+
+  workbenchActions.prependHistory(first.id, recent.id, { entries: [older], before: null })
+  workbenchActions.prependHistory(first.id, recent.id, { entries: [older], before: null })
+  assert.deepEqual(history(), { entries: [older, recent, completed], before: null })
+  workbenchActions.removeTask(first.id)
+  assert.equal(history(), undefined)
 })
 
 test("keeps streamed task status when the initial task list arrives afterward", () => {
@@ -61,7 +85,7 @@ test("shows newly registered workspaces once even when they have no sessions", (
 })
 
 test("retains the selected session and separate unsent drafts as session updates arrive", () => {
-  const second: TaskView = { ...first, id: "b", title: "会话 B", status: "idle", revision: 1 }
+  const second: TaskUpdate = { ...first, id: "b", title: "会话 B", status: "idle", revision: 1 }
   workbenchActions.receiveTask(first)
   workbenchActions.receiveTask(second)
   workbenchActions.select({ kind: "session", id: "a" })
@@ -78,8 +102,8 @@ test("retains the selected session and separate unsent drafts as session updates
 })
 
 test("deleting the selected session switches within its workspace and ignores late updates", () => {
-  const second: TaskView = { ...first, id: "b", status: "idle" }
-  const other: TaskView = { ...first, id: "c", workspace: "/work/c" }
+  const second: TaskUpdate = { ...first, id: "b", status: "idle" }
+  const other: TaskUpdate = { ...first, id: "c", workspace: "/work/c" }
   workbenchActions.receiveTask(second)
   workbenchActions.receiveTask(first)
   workbenchActions.receiveTask(other)

@@ -1,10 +1,11 @@
 import { FileDiff, LoaderCircle } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Approval, WorkbenchApi } from "../../../shared/workbench.ts";
 import { Button } from "../../components/button.tsx";
 import { errorText } from "../../error-text.ts";
 import { groupToolCalls } from "../conversation.ts";
 import { useWorkbench, workbenchActions } from "../store.ts";
+import type { ConversationRow } from "../types.ts";
 import { MarkdownMessage } from "./markdown-message.tsx";
 import { ToolCallGroup } from "./tool-call-group.tsx";
 import { ChangeDiffPanel, TurnChangesRow, type ChangeDiffHandle } from "./turn-changes.tsx";
@@ -84,11 +85,16 @@ function ApprovalCard({
   );
 }
 
-export function TaskConversation({ api, taskId, onContentChange }: TaskConversationProps & { onContentChange(): void }) {
+export function TaskConversation({ api, taskId, viewport, onContentChange }: TaskConversationProps & {
+  viewport: RefObject<HTMLElement | null>;
+  onContentChange(): void;
+}) {
   const task = useWorkbench((state) => state.views[taskId]);
+  const history = useWorkbench((state) => state.histories[taskId]?.page);
   const draft = useWorkbench((state) => state.drafts[taskId]);
   const sending = draft?.pending === "send" && task?.revision === draft.sendingRevision;
-  const rows = task ? groupToolCalls(task.entries, task.status) : [];
+  const active = task?.status === "running" || task?.status === "waiting";
+  const rows = active ? groupToolCalls(task.entries, task.status) : [];
   if (sending) rows.push(
     { id: "sending-prompt", role: "user", text: draft.text.trim() },
     { id: "sending-status", role: "assistant-status", text: "等待模型响应…" },
@@ -96,15 +102,49 @@ export function TaskConversation({ api, taskId, onContentChange }: TaskConversat
   const streamingId =
     task?.status === "running" ? task.entries.at(-1)?.id : undefined;
   const diffRef = useRef<ChangeDiffHandle>(null);
+  const list = useRef<HTMLOListElement>(null);
+  const loadBoundary = useRef<HTMLDivElement>(null);
+  const olderRequest = useRef<symbol | null>(null);
+  const scrollAnchor = useRef<{ row: Element; top: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState<string | null>(null);
+  const before = history?.before;
+
+  const renderRow = useCallback((item: ConversationRow, streamingId?: string) => {
+    if (item.role === "tools") return <ToolCallGroup key={item.id} group={item} />;
+    if (item.role === "changes") {
+      return <TurnChangesRow key={item.id} changes={item} onOpen={() => diffRef.current?.handleOpen(item)} />;
+    }
+    if (item.role === "assistant-status") {
+      return (
+        <li key={item.id} role="status" className="flex items-center gap-2 text-sm text-muted">
+          <LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden="true" />
+          {item.text}
+        </li>
+      );
+    }
+    return (
+      <li
+        key={item.id}
+        className={item.role === "user" ? "ml-auto min-w-0 max-w-[88%] rounded-2xl bg-surface px-4 py-2.5" : "min-w-0"}
+      >
+        <MarkdownMessage text={item.text} streaming={item.role === "assistant" && item.id === streamingId} />
+      </li>
+    );
+  }, []);
+  const historyRows = useMemo(() => groupToolCalls(history?.entries ?? [], "idle").map((item) => renderRow(item)), [history?.entries, renderRow]);
+  const hasRows = historyRows.length + rows.length > 0;
 
   useEffect(() => {
+    if (useWorkbench.getState().histories[taskId]?.page) return;
     let open = true;
+    workbenchActions.beginHistory(taskId);
     async function readTask() {
       try {
-        const view = await api.getTask(taskId);
-        if (open) workbenchActions.receiveTask(view);
+        const { history, ...view } = await api.getTask(taskId);
+        if (open) workbenchActions.receiveTask(view, history);
       } catch (cause) {
         if (open) setError(errorText(cause, "无法打开任务。"));
       }
@@ -115,7 +155,56 @@ export function TaskConversation({ api, taskId, onContentChange }: TaskConversat
     };
   }, [api, taskId, attempt]);
 
-  useLayoutEffect(onContentChange, [onContentChange, task, sending]);
+  const loadOlder = useCallback(async () => {
+    if (!before || olderRequest.current) return;
+    const request = Symbol();
+    olderRequest.current = request;
+    setLoadingOlder(true);
+    setOlderError(null);
+    try {
+      const page = await api.getTaskHistory(taskId, before);
+      if (olderRequest.current !== request || useWorkbench.getState().histories[taskId]?.page?.before !== before) return;
+
+      const element = viewport.current;
+      if (element && list.current) {
+        const viewportTop = element.getBoundingClientRect().top;
+        const row = Array.from(list.current.children).find((item) => item.getBoundingClientRect().bottom > viewportTop);
+        if (row) scrollAnchor.current = { row, top: row.getBoundingClientRect().top };
+      }
+      workbenchActions.prependHistory(taskId, before, page);
+    } catch (cause) {
+      if (olderRequest.current === request) setOlderError(errorText(cause, "无法读取更早的消息。"));
+    } finally {
+      if (olderRequest.current === request) {
+        olderRequest.current = null;
+        setLoadingOlder(false);
+      }
+    }
+  }, [api, before, taskId, viewport]);
+
+  useEffect(() => () => { olderRequest.current = null; }, []);
+
+  useEffect(() => {
+    const root = viewport.current;
+    const boundary = loadBoundary.current;
+    if (!before || !root || !boundary || olderError || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) void loadOlder();
+    }, { root, rootMargin: "128px 0px 0px" });
+    observer.observe(boundary);
+    return () => observer.disconnect();
+  }, [before, loadOlder, olderError, viewport]);
+
+  useLayoutEffect(() => {
+    const anchor = scrollAnchor.current;
+    scrollAnchor.current = null;
+    const element = viewport.current;
+    if (anchor?.row.isConnected && element) {
+      element.scrollTop += anchor.row.getBoundingClientRect().top - anchor.top;
+    } else {
+      onContentChange();
+    }
+  }, [history?.entries, onContentChange, task, sending, viewport]);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col px-4 sm:px-6">
@@ -137,12 +226,12 @@ export function TaskConversation({ api, taskId, onContentChange }: TaskConversat
             </Button>
           </div>
         )}
-        {!task && !error && (
+        {!history && !error && (
           <p className="my-auto text-center text-sm text-muted" role="status">
             正在读取任务…
           </p>
         )}
-        {task && !rows.length && !task.approval && !task.error && (
+        {task && history && !hasRows && !task.approval && !task.error && (
           <div className="my-auto pb-6 text-center">
             <h2 className="text-xl font-semibold tracking-tight">
               Welcome to Akoder 👋
@@ -151,39 +240,21 @@ export function TaskConversation({ api, taskId, onContentChange }: TaskConversat
         )}
         {task && (
           <>
-            {rows.length > 0 && (
+            {before && (
+              <div ref={loadBoundary} className="mb-4 flex flex-wrap items-center justify-center gap-2">
+                {olderError && <p role="alert" className="text-sm text-danger">{olderError}</p>}
+                <Button variant="ghost" size="sm" disabled={loadingOlder} onClick={() => { void loadOlder(); }}>
+                  {loadingOlder ? "正在加载…" : olderError ? "重试加载" : "加载更早消息"}
+                </Button>
+              </div>
+            )}
+            {hasRows && (
               <ol
+                ref={list}
                 aria-label="任务对话"
                 className="flex flex-col gap-4 sm:gap-5"
               >
-                {rows.map((item) =>
-                  item.role === "tools" ? (
-                    <ToolCallGroup key={item.id} group={item} />
-                  ) : item.role === "changes" ? (
-                    <TurnChangesRow key={item.id} changes={item} onOpen={() => diffRef.current?.handleOpen(item)} />
-                  ) : item.role === "assistant-status" ? (
-                    <li key={item.id} role="status" className="flex items-center gap-2 text-sm text-muted">
-                      <LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden="true" />
-                      {item.text}
-                    </li>
-                  ) : (
-                    <li
-                      key={item.id}
-                      className={
-                        item.role === "user"
-                          ? "ml-auto min-w-0 max-w-[88%] rounded-2xl bg-surface px-4 py-2.5"
-                          : "min-w-0"
-                      }
-                    >
-                      <MarkdownMessage
-                        text={item.text}
-                        streaming={
-                          item.role === "assistant" && item.id === streamingId
-                        }
-                      />
-                    </li>
-                  ),
-                )}
+                {historyRows.concat(rows.map((item) => renderRow(item, streamingId)))}
               </ol>
             )}
             {task.approval && (

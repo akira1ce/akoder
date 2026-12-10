@@ -10,7 +10,7 @@ import {
   type ModelRuntime,
   type SessionEntry,
 } from "@earendil-works/pi-coding-agent"
-import type { Activity, Approval, TaskSummary, TaskView, Workspace } from "../shared/workbench.ts"
+import type { Activity, Approval, HistoryPage, TaskSummary, TaskUpdate, TaskView, Workspace } from "../shared/workbench.ts"
 import type { ModelRef } from "../shared/providers.ts"
 import { createCommandTools } from "./command-tools.ts"
 import { createFileTools } from "./file-tools.ts"
@@ -31,7 +31,7 @@ type PendingApproval = {
 interface ActiveTurn {
   id: string
   prompt: string
-  hasPrompt: boolean
+  previousEntry: string | null
   hasOutput: boolean
   thinking: boolean
   commits: FileCommit[]
@@ -39,6 +39,7 @@ interface ActiveTurn {
 
 interface Task {
   id: string
+  title?: string
   workspace: string
   createdAt: number
   model: ModelRef | null
@@ -70,7 +71,7 @@ function toolOutput(content: Parameters<typeof textOf>[0], details: unknown, isE
   return { text: text.length > 8000 ? text.slice(0, 8000) + "\n…" : text, status: isError ? "error" : "done" }
 }
 
-function activity(history: readonly SessionEntry[], partial: Message | undefined, toolResults: ReadonlyMap<string, ToolOutput>): Activity[] {
+function activity(history: readonly SessionEntry[], partial?: Message, toolResults?: ReadonlyMap<string, ToolOutput>): Activity[] {
   const entries: Activity[] = []
   const tools = new Map<string, ToolActivity>()
   function addMessage(message: Message, id: string) {
@@ -113,11 +114,56 @@ function activity(history: readonly SessionEntry[], partial: Message | undefined
     }
   }
   if (partial) addMessage(partial, "streaming")
-  for (const [id, output] of toolResults) {
+  for (const [id, output] of toolResults ?? []) {
     const tool = tools.get(id)
     if (tool?.status === "running") Object.assign(tool, output)
   }
   return entries
+}
+
+function* sessionEntries(history: SessionManager, start = history.getLeafId()) {
+  let entry = start ? history.getEntry(start) : undefined
+  while (entry) {
+    yield entry
+    entry = entry.parentId ? history.getEntry(entry.parentId) : undefined
+  }
+}
+
+const turnsPerPage = 20
+
+function historyPage(history: SessionManager, start: string | null): HistoryPage {
+  const entries: SessionEntry[] = []
+  let turns = 0
+  let oldest: string | null = null
+  let pageEnd = 0
+  for (const entry of sessionEntries(history, start)) {
+    const user = entry.type === "message" && entry.message.role === "user"
+    if (user && turns === turnsPerPage) {
+      entries.length = pageEnd
+      return { entries: activity(entries.reverse()), before: oldest }
+    }
+    entries.push(entry)
+    if (user) {
+      turns++
+      oldest = entry.id
+      pageEnd = entries.length
+    }
+  }
+  return { entries: activity(entries.reverse()), before: null }
+}
+
+function turnActivity(task: Task, partial?: Message, toolResults?: ReadonlyMap<string, ToolOutput>) {
+  if (!task.turn) return []
+  const history: SessionEntry[] = []
+  for (const entry of sessionEntries(task.history)) {
+    if (entry.id === task.turn.previousEntry) break
+    history.push(entry)
+  }
+  return activity(history.reverse(), partial, toolResults)
+}
+
+function promptTitle(content: Extract<Message, { role: "user" }>["content"]) {
+  return textOf(content).replace(/\s+/g, " ").slice(0, 64)
 }
 
 function includesPath(parent: string, child: string): boolean {
@@ -141,18 +187,18 @@ export class Tasks {
   private readonly directory: string
   private readonly workspaceDirectory: string
   private readonly models: TaskModels
-  private readonly notify: (task: TaskView) => void
+  private readonly notify: (task: TaskUpdate) => void
   private readonly records = new Map<string, Task>()
   private readonly registeredWorkspaces = new Set<string>()
 
-  private constructor(directory: string, models: TaskModels, notify: (task: TaskView) => void) {
+  private constructor(directory: string, models: TaskModels, notify: (task: TaskUpdate) => void) {
     this.directory = directory
     this.workspaceDirectory = join(dirname(directory), "workspaces")
     this.models = models
     this.notify = notify
   }
 
-  static async open(storage: string, models: TaskModels, notify: (task: TaskView) => void) {
+  static async open(storage: string, models: TaskModels, notify: (task: TaskUpdate) => void) {
     await mkdir(storage, { recursive: true, mode: 0o700 })
     const directory = join(await realpath(storage), "tasks")
     await mkdir(directory, { recursive: true, mode: 0o700 })
@@ -192,8 +238,13 @@ export class Tasks {
 
   private add(id: string, workspace: string, createdAt: number, model: ModelRef | null): Task {
     const history = SessionManager.continueRecent(workspace, join(this.directory, id, "session"))
+    let first: Extract<Message, { role: "user" }> | undefined
+    for (const entry of sessionEntries(history)) {
+      if (entry.type === "message" && entry.message.role === "user") first = entry.message
+    }
     const task: Task = {
       id, workspace, createdAt, model, history, error: null, revision: 0, writing: false, toolResults: new Map(),
+      title: first && promptTitle(first.content),
     }
     this.records.set(id, task)
     return task
@@ -238,7 +289,7 @@ export class Tasks {
       .sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path))
   }
 
-  async create(path: string): Promise<TaskView> {
+  async create(path: string): Promise<TaskUpdate> {
     if (!this.workspacePaths().has(path)) throw new Error("请先添加工作区")
     const workspace = await this.resolveWorkspace(path)
     if (workspace !== path) throw new Error("工作目录的位置已变化，请重新选择")
@@ -249,7 +300,7 @@ export class Tasks {
     await mkdir(directory, { mode: 0o700 })
     try {
       await this.saveRecord({ id, workspace, createdAt }, model)
-      return this.view(this.add(id, workspace, createdAt, model))
+      return this.update(this.add(id, workspace, createdAt, model))
     } catch (error) {
       await rm(directory, { recursive: true, force: true })
       throw error
@@ -302,15 +353,9 @@ export class Tasks {
     return task
   }
 
-  private messages(task: Task): readonly Message[] {
-    return task.session?.messages ?? task.history.buildSessionContext().messages
-  }
-
-  private summary(task: Task, messages = this.messages(task)): TaskSummary {
-    const first = messages.find((message) => message.role === "user")
-    const title = first?.role === "user" ? textOf(first.content).replace(/\s+/g, " ").slice(0, 64) : "新会话"
+  private summary(task: Task): TaskSummary {
     const status = task.pending ? "waiting" : task.controller ? "running" : task.error ? "error" : "idle"
-    return { id: task.id, workspace: task.workspace, createdAt: task.createdAt, title, status }
+    return { id: task.id, workspace: task.workspace, createdAt: task.createdAt, title: task.title ?? "新会话", status }
   }
 
   list(): TaskSummary[] {
@@ -318,18 +363,18 @@ export class Tasks {
       .sort((a, b) => b.createdAt - a.createdAt)
   }
 
-  private view(task: Task): TaskView {
-    const messages = this.messages(task)
-    const entries = activity(task.history.getBranch(), task.partial, task.toolResults)
+  private update(task: Task, entries = turnActivity(task, task.partial, task.toolResults)): TaskUpdate {
     const turn = task.turn
-    if (turn && !turn.hasPrompt) entries.push({ id: turn.id + "-prompt", role: "user", text: turn.prompt })
+    if (turn && !entries.some((entry) => entry.role === "user")) {
+      entries.unshift({ id: turn.id + "-prompt", role: "user", text: turn.prompt })
+    }
     if (turn && !turn.hasOutput) entries.push({
       id: turn.id,
       role: "assistant-status",
       text: turn.thinking ? "思考中…" : "等待模型响应…",
     })
     return {
-      ...this.summary(task, messages),
+      ...this.summary(task),
       model: task.model,
       revision: task.revision,
       entries,
@@ -339,7 +384,16 @@ export class Tasks {
   }
 
   get(id: string): TaskView {
-    return this.view(this.record(id))
+    const task = this.record(id)
+    const lastCompleted = task.turn ? task.turn.previousEntry : task.history.getLeafId()
+    return { ...this.update(task), history: historyPage(task.history, lastCompleted) }
+  }
+
+  getHistory(id: string, before: string): HistoryPage {
+    const { history } = this.record(id)
+    const entry = history.getEntry(before)
+    if (entry?.type !== "message" || entry.message.role !== "user") throw new Error("找不到会话历史位置")
+    return historyPage(history, entry.parentId)
   }
 
   getChangeDiff(id: string, changesId: string, fileId: string): string {
@@ -348,12 +402,12 @@ export class Tasks {
     return file.patch
   }
 
-  async setModel(id: string, model: ModelRef): Promise<TaskView> {
+  async setModel(id: string, model: ModelRef): Promise<TaskUpdate> {
     const task = this.record(id)
     if (task.controller) throw new Error("任务运行期间无法切换模型")
     if (task.savingModel) throw new Error("正在保存模型选择")
     if (!this.models.getModel(model)) throw new Error("这个模型不可用，请重新选择")
-    if (task.model?.providerId === model.providerId && task.model.modelId === model.modelId) return this.view(task)
+    if (task.model?.providerId === model.providerId && task.model.modelId === model.modelId) return this.update(task)
 
     task.savingModel = true
     try {
@@ -365,11 +419,11 @@ export class Tasks {
     }
   }
 
-  private publish(task: Task) {
+  private publish(task: Task, entries?: Activity[]) {
     clearTimeout(task.timer)
     task.timer = undefined
     task.revision += 1
-    const view = this.view(task)
+    const view = this.update(task, entries)
     this.notify(view)
     return view
   }
@@ -404,8 +458,8 @@ export class Tasks {
       const turn = task.turn
       if (event.type === "message_update") task.partial = event.message
       if (event.type === "message_end") task.partial = undefined
+      if (event.type === "message_end" && event.message.role === "user") task.title ??= promptTitle(event.message.content)
       if (turn && (event.type === "message_update" || event.type === "message_end")) {
-        if (event.type === "message_end" && event.message.role === "user") turn.hasPrompt = true
         if (event.message.role === "assistant") {
           turn.hasOutput ||= Boolean(textOf(event.message.content).trim())
             || event.message.content.some((block) => block.type === "toolCall")
@@ -442,7 +496,7 @@ export class Tasks {
     if (!model) throw new Error("当前模型不可用，请重新选择")
     const controller = new AbortController()
     task.controller = controller
-    task.turn = { id: randomUUID(), prompt, hasPrompt: false, hasOutput: false, thinking: false, commits: [] }
+    task.turn = { id: randomUUID(), prompt, previousEntry: task.history.getLeafId(), hasOutput: false, thinking: false, commits: [] }
     task.error = null
     task.run = this.run(task, prompt, model, controller.signal)
     return this.publish(task)
@@ -471,11 +525,12 @@ export class Tasks {
       } catch {
         task.error ??= "无法保存本轮文件变更"
       }
+      const entries = turnActivity(task)
       task.turn = undefined
       task.toolResults.clear()
       task.controller = undefined
       task.run = undefined
-      this.publish(task)
+      this.publish(task, entries)
     }
   }
 

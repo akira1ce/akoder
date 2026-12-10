@@ -99,7 +99,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
             </div>
           )}
           {taskId ? (
-            <TaskConversation key={taskId} taskId={taskId} api={api} onContentChange={scrollToLatest} />
+            <TaskConversation key={taskId} taskId={taskId} api={api} viewport={viewport} onContentChange={scrollToLatest} />
           ) : (
             <div className="grid flex-1 place-items-center px-4 py-6">
               <div className="w-full max-w-96 text-center">

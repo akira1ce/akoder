@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron"
-import type { TaskView, WorkbenchApi } from "../shared/workbench.ts"
+import type { TaskUpdate, WorkbenchApi } from "../shared/workbench.ts"
 
 const workbench: WorkbenchApi = {
   getState: () => ipcRenderer.invoke("workbench:getState"),
@@ -7,6 +7,7 @@ const workbench: WorkbenchApi = {
   createTask: (workspace) => ipcRenderer.invoke("workbench:createTask", workspace),
   deleteTask: (id) => ipcRenderer.invoke("workbench:deleteTask", id),
   getTask: (id) => ipcRenderer.invoke("workbench:getTask", id),
+  getTaskHistory: (id, before) => ipcRenderer.invoke("workbench:getTaskHistory", id, before),
   getChangeDiff: (id, changesId, fileId) => ipcRenderer.invoke("workbench:getChangeDiff", id, changesId, fileId),
   setTaskModel: (id, model) => ipcRenderer.invoke("workbench:setTaskModel", id, model),
   runTask: (id, prompt) => ipcRenderer.invoke("workbench:runTask", id, prompt),
@@ -15,7 +16,7 @@ const workbench: WorkbenchApi = {
   saveProvider: (provider) => ipcRenderer.invoke("workbench:saveProvider", provider),
   deleteProvider: (id) => ipcRenderer.invoke("workbench:deleteProvider", id),
   onTaskUpdate: (listener) => {
-    const receive = (_event: IpcRendererEvent, task: TaskView) => listener(task)
+    const receive = (_event: IpcRendererEvent, task: TaskUpdate) => listener(task)
     ipcRenderer.on("workbench:taskUpdate", receive)
     return () => ipcRenderer.removeListener("workbench:taskUpdate", receive)
   },

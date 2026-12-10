@@ -44,7 +44,12 @@ export interface Approval {
   patch: string
 }
 
-export interface TaskView extends TaskSummary {
+export interface HistoryPage {
+  entries: Activity[]
+  before: string | null
+}
+
+export interface TaskUpdate extends TaskSummary {
   model: ModelRef | null
   revision: number
   entries: Activity[]
@@ -52,18 +57,23 @@ export interface TaskView extends TaskSummary {
   error: string | null
 }
 
+export interface TaskView extends TaskUpdate {
+  history: HistoryPage
+}
+
 export interface WorkbenchApi {
   getState(): Promise<{ workspaces: Workspace[]; tasks: TaskSummary[]; providers: ProviderView[] }>
   addWorkspace(): Promise<Workspace | null>
-  createTask(workspace: string): Promise<TaskView>
+  createTask(workspace: string): Promise<TaskUpdate>
   deleteTask(taskId: string): Promise<void>
   getTask(taskId: string): Promise<TaskView>
+  getTaskHistory(taskId: string, before: string): Promise<HistoryPage>
   getChangeDiff(taskId: string, changesId: string, fileId: string): Promise<string>
-  setTaskModel(taskId: string, model: ModelRef): Promise<TaskView>
-  runTask(taskId: string, prompt: string): Promise<TaskView>
+  setTaskModel(taskId: string, model: ModelRef): Promise<TaskUpdate>
+  runTask(taskId: string, prompt: string): Promise<TaskUpdate>
   cancelTask(taskId: string): Promise<void>
   replyToApproval(taskId: string, approvalId: string, approved: boolean): Promise<void>
   saveProvider(provider: SaveProviderInput): Promise<ProviderView>
   deleteProvider(providerId: string): Promise<void>
-  onTaskUpdate(listener: (task: TaskView) => void): () => void
+  onTaskUpdate(listener: (task: TaskUpdate) => void): () => void
 }
