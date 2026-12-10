@@ -1,4 +1,4 @@
-import { defaultRehypePlugins, Streamdown, type Components } from "streamdown"
+import { defaultRehypePlugins, Streamdown, type Components, type StreamdownTranslations } from "streamdown"
 
 const rehypePlugins = [defaultRehypePlugins.sanitize, defaultRehypePlugins.undoubleClobberPrefix, defaultRehypePlugins.harden]
 const components: Components = {
@@ -12,15 +12,31 @@ const components: Components = {
   img: ({ alt }) => <>{alt}</>,
 }
 
+const translations = {
+  copyCode: "复制代码",
+  copied: "已复制",
+  downloadFile: "下载文件",
+  copyTable: "复制表格",
+  copyTableAsCsv: "复制为 CSV",
+  copyTableAsMarkdown: "复制为 Markdown",
+  copyTableAsTsv: "复制为 TSV",
+  downloadTable: "下载表格",
+  downloadTableAsCsv: "下载为 CSV",
+  downloadTableAsMarkdown: "下载为 Markdown",
+  viewFullscreen: "全屏查看",
+  exitFullscreen: "退出全屏",
+} satisfies Partial<StreamdownTranslations>
+
 export function MarkdownMessage({ text, streaming }: { text: string; streaming: boolean }) {
   return (
     <Streamdown
       className="markdown"
       mode={streaming ? "streaming" : "static"}
-      controls={false}
-      lineNumbers={false}
+      controls
+      lineNumbers
       components={components}
       rehypePlugins={rehypePlugins}
+      translations={translations}
       skipHtml
     >
       {text}

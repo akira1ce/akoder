@@ -1,4 +1,4 @@
-.markdown {
+:is(.markdown, [data-streamdown="table-fullscreen"]) {
   @apply min-w-0 text-sm leading-7 wrap-anywhere;
 
   p {
@@ -27,17 +27,40 @@
 
   [data-streamdown="code-block"],
   [data-streamdown="table-wrapper"],
+  table,
   tr {
     @apply border-line;
   }
 
   [data-streamdown="code-block-body"],
-  [data-streamdown="table-wrapper"] > div {
+  [data-streamdown="table-wrapper"] > div:has(> table) {
     @apply border-line bg-canvas;
   }
 
   [data-streamdown="code-block-header"] {
     @apply text-muted;
+  }
+
+  [data-streamdown="code-block-actions"] {
+    @apply gap-0.5 border-line bg-canvas px-0.5 py-0;
+  }
+
+  [data-streamdown="code-block-body"] code > span::before {
+    @apply mr-3 w-[3ch] text-xs text-muted tabular-nums;
+  }
+
+  [data-streamdown="code-block-actions"] > button,
+  [data-streamdown="table-wrapper"] > div:first-child > button,
+  [data-streamdown="table-wrapper"] > div:first-child > div > button {
+    @apply inline-flex size-7 items-center justify-center rounded-md p-0 text-muted enabled:hover:bg-accent-soft enabled:hover:text-ink;
+  }
+
+  [data-streamdown="table-wrapper"] > div:first-child > div > button + div {
+    @apply rounded-lg border-line bg-canvas p-1 shadow-md;
+
+    > button {
+      @apply min-h-8 rounded-md px-2.5 py-1.5 text-ink enabled:hover:bg-surface focus-visible:-outline-offset-2;
+    }
   }
 
   thead {
@@ -48,4 +71,8 @@
   tbody {
     @apply divide-line;
   }
+}
+
+[data-streamdown="table-fullscreen"] {
+  @apply bg-canvas text-ink;
 }
