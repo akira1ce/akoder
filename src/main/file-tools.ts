@@ -1,7 +1,7 @@
 import { isUtf8 } from "node:buffer"
 import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { accessSync, closeSync, constants, fchmodSync, linkSync, lstatSync, mkdirSync, openSync, realpathSync, renameSync, rmSync, writeFileSync, type BigIntStats } from "node:fs"
+import { accessSync, closeSync, constants, fchmodSync, linkSync, lstatSync, mkdirSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync, type BigIntStats } from "node:fs"
 import { access, open, readdir, stat } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join, matchesGlob, relative, resolve, sep } from "node:path"
 import {
@@ -18,7 +18,8 @@ import {
   type GrepToolDetails,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent"
-import { createTwoFilesPatch, FILE_HEADERS_ONLY } from "diff"
+import { Type } from "typebox"
+import { formatFileCommit, type FileCommit } from "./turn-changes.ts"
 
 type FileChange = { path: string; patch: string }
 
@@ -98,6 +99,7 @@ function fileStat(path: string) {
 export function createFileTools(
   workspace: string,
   approve: (change: FileChange, signal: AbortSignal | undefined) => Promise<boolean>,
+  committed?: (change: FileCommit) => void,
 ): ToolDefinition[] {
   function checkPath(path: string) {
     const name = relative(workspace, path)
@@ -182,35 +184,46 @@ export function createFileTools(
     return { path, stats, parent, parentStats, data }
   }
 
+  function checkVersion(input: string, before: Awaited<ReturnType<typeof snapshot>>) {
+    if (locate(input, true).path !== before.path || identity(fileStat(before.parent)) !== identity(before.parentStats)
+      || revision(fileStat(before.path)) !== revision(before.stats)) {
+      throw new Error("文件或目录已变化，请重新生成预览。")
+    }
+  }
+
+  function displayPath(path: string) {
+    return relative(workspace, path).split(sep).join("/")
+  }
+
+  async function confirmChange(path: string, change: FileCommit, signal: AbortSignal | undefined) {
+    const patch = formatFileCommit(change)
+    signal?.throwIfAborted()
+    if (!(await approve({ path, patch }, signal))) throw new Error("用户拒绝了这项修改。")
+    signal?.throwIfAborted()
+  }
+
   async function applyChange(
     input: string,
     before: Awaited<ReturnType<typeof snapshot>>,
     content: string,
     signal: AbortSignal | undefined,
   ) {
-    const { path, stats, parent, parentStats, data } = before
+    const { path, stats, data } = before
     const after = Buffer.from(content)
     if (after.includes(0)) throw new Error("只能修改 UTF-8 文本文件。")
-    const checkVersion = () => {
-      if (locate(input, true).path !== path || identity(fileStat(parent)) !== identity(parentStats) ||
-        revision(fileStat(path)) !== revision(stats)) {
-        throw new Error("文件或目录已变化，请重新生成预览。")
-      }
-    }
-    checkVersion()
+    checkVersion(input, before)
     if (stats && data.equals(after)) return
-    const name = relative(workspace, path).split(sep).join("/")
-    const headerPath = /[\r\n\t]/.test(name) ? JSON.stringify(name) : name
-    const patch = createTwoFilesPatch(stats ? headerPath : "/dev/null", headerPath, data.toString(), after.toString(),
-      undefined, undefined, { headerOptions: FILE_HEADERS_ONLY })
-    signal?.throwIfAborted()
-    if (!(await approve({ path: name, patch }, signal))) throw new Error("用户拒绝了这项修改。")
-    signal?.throwIfAborted()
-    checkVersion()
+    const name = displayPath(path)
+    const change: FileCommit = {
+      before: stats ? { path: name, text: data.toString() } : null,
+      after: { path: name, text: after.toString() },
+    }
+    await confirmChange(name, change, signal)
+    checkVersion(input, before)
     if (stats) accessSync(path, constants.W_OK)
     const directory = dirname(path)
     mkdirSync(directory, { recursive: true })
-    checkVersion()
+    checkVersion(input, before)
     const temp = join(directory, `.akoder-${randomUUID()}.tmp`)
     const handle = openSync(temp, "wx", stats ? 0o600 : 0o666)
     try {
@@ -221,9 +234,10 @@ export function createFileTools(
         closeSync(handle)
       }
       signal?.throwIfAborted()
-      checkVersion()
+      checkVersion(input, before)
       if (stats) renameSync(temp, path)
       else linkSync(temp, path)
+      committed?.(change)
     } finally {
       rmSync(temp, { force: true })
     }
@@ -299,6 +313,73 @@ export function createFileTools(
           },
         })
         return tool.execute(id, args, signal, onUpdate, ctx)
+      },
+    }),
+    defineTool({
+      name: "delete",
+      label: "删除文件",
+      description: "Delete a UTF-8 text file in the workspace after showing its diff for approval.",
+      parameters: Type.Object({ path: Type.String({ minLength: 1 }) }),
+      async execute(_id, { path }, signal) {
+        signal?.throwIfAborted()
+        const input = resolve(workspace, path)
+        checkPath(input)
+        if (fileStat(input)?.isSymbolicLink()) throw new Error("请选择普通文件。")
+        const before = await snapshot(input, false)
+        const name = displayPath(before.path)
+        const change: FileCommit = { before: { path: name, text: before.data.toString() }, after: null }
+        await confirmChange(name, change, signal)
+        checkVersion(input, before)
+        unlinkSync(before.path)
+        committed?.(change)
+        return { content: [{ type: "text", text: `已删除 ${name}` }], details: undefined }
+      },
+    }),
+    defineTool({
+      name: "move",
+      label: "移动文件",
+      description: "Move or rename a UTF-8 text file within the workspace after approval. The destination must be new.",
+      parameters: Type.Object({ path: Type.String({ minLength: 1 }), to: Type.String({ minLength: 1 }) }),
+      async execute(_id, { path, to }, signal) {
+        signal?.throwIfAborted()
+        const input = resolve(workspace, path)
+        const destination = resolve(workspace, to)
+        checkPath(input)
+        if (fileStat(input)?.isSymbolicLink()) throw new Error("请选择普通文件。")
+        const before = await snapshot(input, false)
+        const after = await snapshot(destination, true)
+        if (after.stats) throw new Error("目标文件已存在。")
+        const sourceName = displayPath(before.path)
+        const targetName = displayPath(after.path)
+        const text = before.data.toString()
+        const change: FileCommit = { before: { path: sourceName, text }, after: { path: targetName, text } }
+        await confirmChange(`${sourceName} → ${targetName}`, change, signal)
+        checkVersion(input, before)
+        checkVersion(destination, after)
+        mkdirSync(dirname(after.path), { recursive: true })
+        checkVersion(destination, after)
+        checkVersion(input, before)
+        linkSync(before.path, after.path)
+        const source = identity(before.stats)
+        try {
+          if (identity(fileStat(before.path)) !== source || identity(fileStat(after.path)) !== source) {
+            throw new Error("文件已变化，未完成移动。")
+          }
+          unlinkSync(before.path)
+        } catch (cause) {
+          if (!source || identity(fileStat(after.path)) !== source) throw cause
+          try {
+            if (identity(fileStat(before.path)) === source) unlinkSync(after.path)
+          } finally {
+            if (identity(fileStat(after.path)) === source) {
+              committed?.({ before: null, after: change.after })
+              throw new Error(`移动未完成，已保留目标文件 ${targetName}。`, { cause })
+            }
+          }
+          throw cause
+        }
+        committed?.(change)
+        return { content: [{ type: "text", text: `已移动 ${sourceName} → ${targetName}` }], details: undefined }
       },
     }),
     defineTool({

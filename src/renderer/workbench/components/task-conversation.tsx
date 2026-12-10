@@ -1,4 +1,4 @@
-import { FileDiff } from "lucide-react";
+import { FileDiff, LoaderCircle } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Approval, WorkbenchApi } from "../../../shared/workbench.ts";
 import { Button } from "../../components/button.tsx";
@@ -7,6 +7,7 @@ import { groupToolCalls } from "../conversation.ts";
 import { useWorkbench, workbenchActions } from "../store.ts";
 import { MarkdownMessage } from "./markdown-message.tsx";
 import { ToolCallGroup } from "./tool-call-group.tsx";
+import { ChangeDiffPanel, TurnChangesRow, type ChangeDiffHandle } from "./turn-changes.tsx";
 
 interface TaskConversationProps {
   api: WorkbenchApi;
@@ -76,7 +77,7 @@ function ApprovalCard({
             void decide(true);
           }}
         >
-          允许写入
+          允许改动
         </Button>
       </div>
     </section>
@@ -85,10 +86,17 @@ function ApprovalCard({
 
 export function TaskConversation({ api, taskId }: TaskConversationProps) {
   const task = useWorkbench((state) => state.views[taskId]);
+  const draft = useWorkbench((state) => state.drafts[taskId]);
+  const sending = draft?.pending === "send" && task?.revision === draft.sendingRevision;
   const rows = task ? groupToolCalls(task.entries, task.status) : [];
+  if (sending) rows.push(
+    { id: "sending-prompt", role: "user", text: draft.text.trim() },
+    { id: "sending-status", role: "assistant-status", text: "等待模型响应…" },
+  );
   const streamingId =
     task?.status === "running" ? task.entries.at(-1)?.id : undefined;
   const viewport = useRef<HTMLDivElement>(null);
+  const diffRef = useRef<ChangeDiffHandle>(null);
   const following = useRef(true);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -112,7 +120,7 @@ export function TaskConversation({ api, taskId }: TaskConversationProps) {
   useLayoutEffect(() => {
     if (following.current && viewport.current)
       viewport.current.scrollTop = viewport.current.scrollHeight;
-  }, [task]);
+  }, [task, sending]);
 
   return (
     <div
@@ -146,12 +154,10 @@ export function TaskConversation({ api, taskId }: TaskConversationProps) {
             正在读取任务…
           </p>
         )}
-        {task && !task.entries.length && !task.approval && !task.error && (
+        {task && !rows.length && !task.approval && !task.error && (
           <div className="my-auto pb-6 text-center">
             <h2 className="text-xl font-semibold tracking-tight">
-              {task.status === "running"
-                ? "正在准备任务…"
-                : "Welcome to Akoder 👋"}
+              Welcome to Akoder 👋
             </h2>
           </div>
         )}
@@ -165,6 +171,13 @@ export function TaskConversation({ api, taskId }: TaskConversationProps) {
                 {rows.map((item) =>
                   item.role === "tools" ? (
                     <ToolCallGroup key={item.id} group={item} />
+                  ) : item.role === "changes" ? (
+                    <TurnChangesRow key={item.id} changes={item} onOpen={() => diffRef.current?.handleOpen(item)} />
+                  ) : item.role === "assistant-status" ? (
+                    <li key={item.id} role="status" className="flex items-center gap-2 text-sm text-muted">
+                      <LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden="true" />
+                      {item.text}
+                    </li>
                   ) : (
                     <li
                       key={item.id}
@@ -175,7 +188,7 @@ export function TaskConversation({ api, taskId }: TaskConversationProps) {
                       }
                     >
                       <MarkdownMessage
-                        text={item.text || "正在回复…"}
+                        text={item.text}
                         streaming={
                           item.role === "assistant" && item.id === streamingId
                         }
@@ -204,6 +217,7 @@ export function TaskConversation({ api, taskId }: TaskConversationProps) {
           </>
         )}
       </div>
+      <ChangeDiffPanel api={api} taskId={taskId} ref={diffRef} />
     </div>
   );
 }

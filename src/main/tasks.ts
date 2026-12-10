@@ -8,11 +8,14 @@ import {
   SettingsManager,
   type AgentSession,
   type ModelRuntime,
+  type SessionEntry,
 } from "@earendil-works/pi-coding-agent"
 import type { Activity, Approval, TaskSummary, TaskView, Workspace } from "../shared/workbench.ts"
 import type { ModelRef } from "../shared/providers.ts"
+import { createCommandTools } from "./command-tools.ts"
 import { createFileTools } from "./file-tools.ts"
 import { parseModelRef, type Providers } from "./providers.ts"
+import { storedTurnChanges, summarizeChanges, turnChangesType, type FileCommit } from "./turn-changes.ts"
 
 type Message = AgentSession["messages"][number]
 type TaskModels = Pick<Providers, "defaultModel" | "getModel">
@@ -23,6 +26,15 @@ type PendingApproval = {
   request: Approval
   decision: Promise<boolean>
   settle: (approved: boolean) => void
+}
+
+interface ActiveTurn {
+  id: string
+  prompt: string
+  hasPrompt: boolean
+  hasOutput: boolean
+  thinking: boolean
+  commits: FileCommit[]
 }
 
 interface Task {
@@ -36,6 +48,7 @@ interface Task {
   savingModel?: boolean
   deleting?: boolean
   controller?: AbortController
+  turn?: ActiveTurn
   run?: Promise<void>
   pending?: PendingApproval
   writing: boolean
@@ -57,14 +70,13 @@ function toolOutput(content: Parameters<typeof textOf>[0], details: unknown, isE
   return { text: text.length > 8000 ? text.slice(0, 8000) + "\n…" : text, status: isError ? "error" : "done" }
 }
 
-function activity(messages: readonly Message[], toolResults: ReadonlyMap<string, ToolOutput>): Activity[] {
+function activity(history: readonly SessionEntry[], partial: Message | undefined, toolResults: ReadonlyMap<string, ToolOutput>): Activity[] {
   const entries: Activity[] = []
   const tools = new Map<string, ToolActivity>()
-  for (const [index, message] of messages.entries()) {
+  function addMessage(message: Message, id: string) {
     if (message.role === "user" || message.role === "assistant") {
       const text = textOf(message.content)
-      if (text) {
-        const id = `message-${index}`
+      if (text.trim()) {
         entries.push(message.role === "user" ? { id, role: "user", text } : {
           id, role: "assistant", text, modelId: message.model,
         })
@@ -74,10 +86,13 @@ function activity(messages: readonly Message[], toolResults: ReadonlyMap<string,
       for (const block of message.content) {
         if (block.type !== "toolCall") continue
         const tool = {
-          id: `tool-${index}-${block.id}`,
+          id: `tool-${id}-${block.id}`,
           role: "tool" as const,
           name: block.name,
-          path: typeof block.arguments.path === "string" ? block.arguments.path : null,
+          path: typeof block.arguments.path === "string" ? block.arguments.path
+            : block.name === "bash" && typeof block.arguments.command === "string" ? block.arguments.command.slice(0, 1000)
+              : block.name === "git" && typeof block.arguments.operation === "string" ? block.arguments.operation
+                : null,
           text: "",
           status: "running" as const,
         }
@@ -90,6 +105,14 @@ function activity(messages: readonly Message[], toolResults: ReadonlyMap<string,
       if (tool) Object.assign(tool, toolOutput(message.content, message.details, message.isError))
     }
   }
+  for (const entry of history) {
+    if (entry.type === "message") addMessage(entry.message, entry.id)
+    if (entry.type === "custom" && entry.customType === turnChangesType) {
+      const files = storedTurnChanges(entry).map(({ patch: _patch, ...file }) => file)
+      if (files.length) entries.push({ id: entry.id, role: "changes", files })
+    }
+  }
+  if (partial) addMessage(partial, "streaming")
   for (const [id, output] of toolResults) {
     const tool = tools.get(id)
     if (tool?.status === "running") Object.assign(tool, output)
@@ -297,14 +320,19 @@ export class Tasks {
 
   private view(task: Task): TaskView {
     const messages = this.messages(task)
+    const entries = activity(task.history.getBranch(), task.partial, task.toolResults)
+    const turn = task.turn
+    if (turn && !turn.hasPrompt) entries.push({ id: turn.id + "-prompt", role: "user", text: turn.prompt })
+    if (turn && !turn.hasOutput) entries.push({
+      id: turn.id,
+      role: "assistant-status",
+      text: turn.thinking ? "思考中…" : "等待模型响应…",
+    })
     return {
       ...this.summary(task, messages),
       model: task.model,
       revision: task.revision,
-      entries: activity(
-        task.partial && messages.at(-1) !== task.partial ? [...messages, task.partial] : messages,
-        task.toolResults,
-      ),
+      entries,
       approval: task.pending?.request ?? null,
       error: task.error,
     }
@@ -312,6 +340,12 @@ export class Tasks {
 
   get(id: string): TaskView {
     return this.view(this.record(id))
+  }
+
+  getChangeDiff(id: string, changesId: string, fileId: string): string {
+    const file = storedTurnChanges(this.record(id).history.getEntry(changesId)).find((item) => item.id === fileId)
+    if (!file) throw new Error("找不到这项文件变更")
+    return file.patch
   }
 
   async setModel(id: string, model: ModelRef): Promise<TaskView> {
@@ -356,18 +390,38 @@ export class Tasks {
       noExtensions: true, noSkills: true, noThemes: true, noPromptTemplates: true, noContextFiles: true,
     })
     await resourceLoader.reload()
-    const customTools = createFileTools(task.workspace, (change, signal) => this.approve(task, change, signal))
+    const customTools = [
+      ...createFileTools(task.workspace, (change, signal) => this.approve(task, change, signal),
+        (change) => task.turn?.commits.push(change)),
+      ...createCommandTools(task.workspace),
+    ]
     const { session } = await createAgentSession({
       cwd: task.workspace, agentDir, modelRuntime: runtime, model,
       sessionManager: task.history, settingsManager, resourceLoader,
       tools: customTools.map((tool) => tool.name), customTools,
     })
     session.subscribe((event) => {
+      const turn = task.turn
       if (event.type === "message_update") task.partial = event.message
       if (event.type === "message_end") task.partial = undefined
+      if (turn && (event.type === "message_update" || event.type === "message_end")) {
+        if (event.type === "message_end" && event.message.role === "user") turn.hasPrompt = true
+        if (event.message.role === "assistant") {
+          turn.hasOutput ||= Boolean(textOf(event.message.content).trim())
+            || event.message.content.some((block) => block.type === "toolCall")
+          if (event.type === "message_update") {
+            if (event.assistantMessageEvent.type === "thinking_start") turn.thinking = true
+            if (event.assistantMessageEvent.type === "thinking_end") turn.thinking = false
+          }
+        }
+      }
       if (event.type === "tool_execution_end") {
         const result = event.result
         task.toolResults.set(event.toolCallId, toolOutput(result?.content ?? [], result?.details, event.isError))
+      }
+      if (event.type === "tool_execution_update") {
+        const result = event.partialResult
+        task.toolResults.set(event.toolCallId, { ...toolOutput(result?.content ?? [], result?.details, false), status: "running" })
       }
       if (event.type === "turn_end") task.toolResults.clear()
       task.timer ??= setTimeout(() => this.publish(task), 32)
@@ -388,9 +442,10 @@ export class Tasks {
     if (!model) throw new Error("当前模型不可用，请重新选择")
     const controller = new AbortController()
     task.controller = controller
+    task.turn = { id: randomUUID(), prompt, hasPrompt: false, hasOutput: false, thinking: false, commits: [] }
     task.error = null
     task.run = this.run(task, prompt, model, controller.signal)
-    this.publish(task)
+    return this.publish(task)
   }
 
   private async run(task: Task, prompt: string, model: ResolvedModel, signal: AbortSignal) {
@@ -410,6 +465,13 @@ export class Tasks {
       task.pending?.settle(false)
       task.writing = false
       task.partial = undefined
+      try {
+        const changes = summarizeChanges(task.turn?.commits ?? [])
+        if (changes.length) task.history.appendCustomEntry(turnChangesType, changes)
+      } catch {
+        task.error ??= "无法保存本轮文件变更"
+      }
+      task.turn = undefined
       task.toolResults.clear()
       task.controller = undefined
       task.run = undefined

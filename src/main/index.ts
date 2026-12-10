@@ -79,6 +79,7 @@ async function start() {
   })
   handle("deleteTask", (id) => tasks.delete(text(id)))
   handle("getTask", (id) => tasks.get(text(id)))
+  handle("getChangeDiff", (id, changesId, fileId) => tasks.getChangeDiff(text(id), text(changesId), text(fileId)))
   handle("setTaskModel", (id, model) => tasks.setModel(text(id), parseModelRef(model)))
   handle("runTask", (id, prompt) => tasks.start(text(id), text(prompt)))
   handle("cancelTask", (id) => tasks.cancel(text(id)))

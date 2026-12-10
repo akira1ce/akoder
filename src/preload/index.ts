@@ -7,6 +7,7 @@ const workbench: WorkbenchApi = {
   createTask: (workspace) => ipcRenderer.invoke("workbench:createTask", workspace),
   deleteTask: (id) => ipcRenderer.invoke("workbench:deleteTask", id),
   getTask: (id) => ipcRenderer.invoke("workbench:getTask", id),
+  getChangeDiff: (id, changesId, fileId) => ipcRenderer.invoke("workbench:getChangeDiff", id, changesId, fileId),
   setTaskModel: (id, model) => ipcRenderer.invoke("workbench:setTaskModel", id, model),
   runTask: (id, prompt) => ipcRenderer.invoke("workbench:runTask", id, prompt),
   cancelTask: (id) => ipcRenderer.invoke("workbench:cancelTask", id),

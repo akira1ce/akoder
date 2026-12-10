@@ -11,6 +11,7 @@ import {
   InMemoryModelsStore,
 } from "@earendil-works/pi-ai"
 import { ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent"
+import { applyPatch } from "diff"
 import type { TaskView } from "../src/shared/workbench.ts"
 import { Tasks } from "../src/main/tasks.ts"
 
@@ -73,19 +74,21 @@ test("a background task can finish and restore while another task is running", a
     ])
     const first = await createTask()
     const second = await createTask()
-    tasks.start(first.id, "First question")
+    const submitted = tasks.start(first.id, "First question")
+    assert.deepEqual(submitted.entries.map((entry) => entry.role), ["user", "assistant-status"])
     await firstStarted.promise
+    assert.deepEqual(tasks.get(first.id).entries.map((entry) => entry.role), ["user", "assistant-status"])
     const secondFinished = until((task) => task.id === second.id && task.status === "idle")
     tasks.start(second.id, "Second question")
-    assert.ok((await secondFinished).entries.some((item) => item.text === "Second answer"))
+    assert.ok((await secondFinished).entries.some((item) => item.role === "assistant" && item.text === "Second answer"))
     assert.equal(tasks.get(first.id).status, "running")
     const firstFinished = until((task) => task.id === first.id && task.status === "idle")
     releaseFirst.resolve()
-    assert.ok((await firstFinished).entries.some((item) => item.text === "First answer"))
+    assert.deepEqual((await firstFinished).entries.map((item) => item.role), ["user", "assistant"])
 
     const restored = await open()
     assert.equal(restored.list().length, 2)
-    assert.ok(restored.get(second.id).entries.some((item) => item.text === "Second answer"))
+    assert.ok(restored.get(second.id).entries.some((item) => item.role === "assistant" && item.text === "Second answer"))
   } finally {
     releaseFirst.resolve()
     await tasks.close()
@@ -119,13 +122,50 @@ test("a session keeps its selected model across turns and restart without losing
     tasks.start(first.id, "Second question")
     const finished = await secondFinished
     assert.equal(finished.error, null)
-    assert.ok(finished.entries.some((item) => item.text === "Second answer"))
+    assert.ok(finished.entries.some((item) => item.role === "assistant" && item.text === "Second answer"))
 
     const reopened = await open()
     assert.deepEqual(reopened.get(first.id).model, selected)
-    assert.deepEqual(reopened.get(first.id).entries.map((item) => item.text), [
+    assert.deepEqual(reopened.get(first.id).entries.filter((item) => "text" in item).map((item) => item.text), [
       "First question", "First answer", "Second question", "Second answer",
     ])
+  } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a turn saves the net diff from multiple approved writes in its conversation history", async () => {
+  const { root, workspace, faux, tasks, open, until, createTask } = await fixture()
+  try {
+    await writeFile(join(workspace, "example.txt"), "original\n")
+    faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("write", { path: "example.txt", content: "intermediate\n" }), { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxToolCall("edit", {
+        path: "example.txt", edits: [{ oldText: "intermediate", newText: "final" }],
+      }), { stopReason: "toolUse" }),
+      fauxAssistantMessage("Done"),
+    ])
+    const task = await createTask()
+    const waitingForWrite = until((item) => item.id === task.id && item.status === "waiting")
+    tasks.start(task.id, "Update the file twice")
+    const { approval } = await waitingForWrite
+    assert.ok(approval)
+    const waitingForEdit = until((item) => item.id === task.id && item.approval !== null && item.approval.id !== approval.id)
+    tasks.reply(task.id, approval.id, true)
+    const second = await waitingForEdit
+    assert.ok(second.approval)
+    assert.equal(second.entries.some((entry) => entry.role === "changes"), false)
+    const finished = until((item) => item.id === task.id && item.status === "idle")
+    tasks.reply(task.id, second.approval.id, true)
+    const summary = (await finished).entries.at(-1)
+    assert.ok(summary?.role === "changes")
+    assert.deepEqual(summary.files.map(({ id: _id, ...file }) => file), [
+      { path: "example.txt", kind: "modified", additions: 1, deletions: 1 },
+    ])
+    const reopened = await open()
+    assert.deepEqual(reopened.get(task.id).entries.at(-1), summary)
+    assert.equal(applyPatch("original\n", reopened.getChangeDiff(task.id, summary.id, summary.files[0].id)), "final\n")
   } finally {
     await tasks.close()
     await rm(root, { recursive: true, force: true })
@@ -141,7 +181,7 @@ test("deleting the last session removes its history and keeps its workspace regi
     faux.setResponses([fauxAssistantMessage("Saved answer")])
     const finished = until((view) => view.id === task.id && view.status === "idle")
     tasks.start(task.id, "Saved question")
-    assert.ok((await finished).entries.some((entry) => entry.text === "Saved answer"))
+    assert.ok((await finished).entries.some((entry) => entry.role === "assistant" && entry.text === "Saved answer"))
 
     const storage = join(root, "data")
     await rm(join(storage, "workspaces"), { recursive: true })
@@ -316,7 +356,7 @@ test("restoring a conversation without a saved model keeps history and requires 
     assert.deepEqual(restored.listWorkspaces(), [{ name: "workspace", path }])
     assert.equal(restored.get(id).workspace, path)
     assert.equal(restored.get(id).model, null)
-    assert.deepEqual(restored.get(id).entries.map((item) => item.text), ["Older question", "Older answer"])
+    assert.deepEqual(restored.get(id).entries.filter((item) => "text" in item).map((item) => item.text), ["Older question", "Older answer"])
     assert.equal((await restored.create(path)).workspace, path)
     assert.equal(await readFile(join(directory, "task.json"), "utf8"), record)
   } finally {

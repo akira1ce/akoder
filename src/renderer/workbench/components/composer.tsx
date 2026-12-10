@@ -45,10 +45,13 @@ export function Composer({ api, taskId }: ComposerProps) {
   async function submit(action: "send" | "cancel") {
     if (!taskId || draft.pending || (action === "send" ? !canSend : !active)) return
 
-    workbenchActions.updateDraft(taskId, { pending: action, error: null })
+    workbenchActions.updateDraft(taskId, {
+      pending: action, error: null,
+      sendingRevision: action === "send" ? useWorkbench.getState().views[taskId]?.revision : undefined,
+    })
     try {
       if (action === "send") {
-        await api.runTask(taskId, draft.text.trim())
+        workbenchActions.receiveTask(await api.runTask(taskId, draft.text.trim()))
         workbenchActions.updateDraft(taskId, { text: "" })
       } else {
         await api.cancelTask(taskId)
@@ -56,7 +59,7 @@ export function Composer({ api, taskId }: ComposerProps) {
     } catch (cause) {
       workbenchActions.updateDraft(taskId, { error: errorText(cause, action === "send" ? "无法发送指令。" : "无法停止任务。") })
     } finally {
-      workbenchActions.updateDraft(taskId, { pending: null })
+      workbenchActions.updateDraft(taskId, { pending: null, sendingRevision: undefined })
     }
   }
 

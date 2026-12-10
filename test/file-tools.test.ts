@@ -43,6 +43,16 @@ test("an approved write creates the previewed file and its parents", async (t) =
   assert.deepEqual(await readdir(join(workspace, "nested")), ["note.txt"])
 })
 
+test("a write preview matches the UTF-8 content written to disk", async (t) => {
+  let preview = ""
+  const { workspace, execute } = await workspaceFixture(t, async ({ patch }) => {
+    preview = patch
+    return true
+  })
+  await execute("write", { path: "note.txt", content: "\uD800\n" })
+  assert.equal(applyPatch("", preview), await readFile(join(workspace, "note.txt"), "utf8"))
+})
+
 test("an approved edit applies its exact preview and preserves file mode", async (t) => {
   const before = "\uFEFFheader\r\nold\r\nlast\n"
   const after = "\uFEFFheader\r\nnew\r\nlast\n"
@@ -59,6 +69,35 @@ test("an approved edit applies its exact preview and preserves file mode", async
   assert.equal(await readFile(file, "utf8"), after)
   assert.equal((await stat(file)).mode, mode)
   assert.deepEqual(await readdir(workspace), ["example.txt"])
+})
+
+test("delete removes the file after the displayed deletion is approved", async (t) => {
+  const { workspace, execute } = await workspaceFixture(t, async ({ path, patch }) => {
+    assert.equal(path, "old.txt")
+    assert.equal(await readFile(join(workspace, path), "utf8"), "old\n")
+    assert.equal(applyPatch("old\n", patch), "")
+    return true
+  })
+  await writeFile(join(workspace, "old.txt"), "old\n")
+  await execute("delete", { path: "old.txt" })
+  assert.deepEqual(await readdir(workspace), [])
+})
+
+test("move preserves file mode and rejects an occupied destination", async (t) => {
+  const { workspace, execute } = await workspaceFixture(t, async ({ patch }) => {
+    assert.match(patch, /--- old\.txt\n\+\+\+ nested\/new\.txt/)
+    return true
+  })
+  const source = join(workspace, "old.txt")
+  await writeFile(source, "keep\n", { mode: 0o750 })
+  await writeFile(join(workspace, "occupied.txt"), "untouched\n")
+  const mode = (await stat(source)).mode
+  await assert.rejects(execute("move", { path: "old.txt", to: "occupied.txt" }), /已存在/)
+  await execute("move", { path: "old.txt", to: "nested/new.txt" })
+  await assert.rejects(stat(source), { code: "ENOENT" })
+  assert.equal(await readFile(join(workspace, "occupied.txt"), "utf8"), "untouched\n")
+  assert.equal(await readFile(join(workspace, "nested/new.txt"), "utf8"), "keep\n")
+  assert.equal((await stat(join(workspace, "nested/new.txt"))).mode, mode)
 })
 
 test("a change made while approval is pending invalidates the preview", async (t) => {

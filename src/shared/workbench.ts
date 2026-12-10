@@ -15,9 +15,20 @@ export interface TaskSummary {
   status: TaskStatus
 }
 
+export interface ChangedFile {
+  id: string
+  path: string
+  kind: "added" | "modified" | "deleted" | "renamed"
+  fromPath?: string
+  additions: number
+  deletions: number
+}
+
 export type Activity =
   | { id: string; role: "user"; text: string }
   | { id: string; role: "assistant"; text: string; modelId: string }
+  | { id: string; role: "assistant-status"; text: string }
+  | { id: string; role: "changes"; files: ChangedFile[] }
   | {
       id: string
       role: "tool"
@@ -47,8 +58,9 @@ export interface WorkbenchApi {
   createTask(workspace: string): Promise<TaskView>
   deleteTask(taskId: string): Promise<void>
   getTask(taskId: string): Promise<TaskView>
+  getChangeDiff(taskId: string, changesId: string, fileId: string): Promise<string>
   setTaskModel(taskId: string, model: ModelRef): Promise<TaskView>
-  runTask(taskId: string, prompt: string): Promise<void>
+  runTask(taskId: string, prompt: string): Promise<TaskView>
   cancelTask(taskId: string): Promise<void>
   replyToApproval(taskId: string, approvalId: string, approved: boolean): Promise<void>
   saveProvider(provider: SaveProviderInput): Promise<ProviderView>
