@@ -84,7 +84,7 @@ function ApprovalCard({
   );
 }
 
-export function TaskConversation({ api, taskId }: TaskConversationProps) {
+export function TaskConversation({ api, taskId, onContentChange }: TaskConversationProps & { onContentChange(): void }) {
   const task = useWorkbench((state) => state.views[taskId]);
   const draft = useWorkbench((state) => state.drafts[taskId]);
   const sending = draft?.pending === "send" && task?.revision === draft.sendingRevision;
@@ -95,9 +95,7 @@ export function TaskConversation({ api, taskId }: TaskConversationProps) {
   );
   const streamingId =
     task?.status === "running" ? task.entries.at(-1)?.id : undefined;
-  const viewport = useRef<HTMLDivElement>(null);
   const diffRef = useRef<ChangeDiffHandle>(null);
-  const following = useRef(true);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -117,21 +115,11 @@ export function TaskConversation({ api, taskId }: TaskConversationProps) {
     };
   }, [api, taskId, attempt]);
 
-  useLayoutEffect(() => {
-    if (following.current && viewport.current)
-      viewport.current.scrollTop = viewport.current.scrollHeight;
-  }, [task, sending]);
+  useLayoutEffect(onContentChange, [onContentChange, task, sending]);
 
   return (
-    <div
-      ref={viewport}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6"
-      onScroll={(event) => {
-        const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-        following.current = scrollHeight - scrollTop - clientHeight < 72;
-      }}
-    >
-      <div className="content-width flex min-h-full flex-col py-5 sm:py-7">
+    <div className="flex min-w-0 flex-1 flex-col px-4 sm:px-6">
+      <div className="content-width flex flex-1 flex-col py-5 sm:py-7">
         {error && (
           <div
             className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-danger-soft p-3 text-sm text-danger"

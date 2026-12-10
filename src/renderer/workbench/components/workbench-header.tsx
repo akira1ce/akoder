@@ -6,7 +6,7 @@ export function WorkbenchHeader({ task }: { task: TaskSummary | undefined }) {
   const status = task && taskStatus[task.status]
 
   return (
-    <header className="flex min-h-14 shrink-0 items-center border-b border-line px-4 py-2 sm:px-6">
+    <header className="sticky top-0 z-10 flex min-h-14 shrink-0 items-center border-b border-line bg-canvas px-4 py-2 sm:px-6">
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-2.5">
           <h1 className="truncate text-sm font-semibold">{task?.title ?? "工作台"}</h1>

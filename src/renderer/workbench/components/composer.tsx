@@ -64,7 +64,7 @@ export function Composer({ api, taskId }: ComposerProps) {
   }
 
   return (
-    <footer className="shrink-0 px-4 pb-4 sm:px-6 sm:pb-5">
+    <footer className="sticky bottom-0 z-10 shrink-0 bg-canvas px-4 pb-4 sm:px-6 sm:pb-5">
       <form
         aria-label="任务指令"
         className="content-width rounded-2xl border border-line bg-canvas shadow-xs focus-within:border-focus/65 focus-within:ring-2 focus-within:ring-focus/15"
