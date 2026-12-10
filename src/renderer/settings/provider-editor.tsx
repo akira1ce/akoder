@@ -8,8 +8,12 @@ import { Button } from "../components/button.tsx"
 import { errorText } from "../error-text.ts"
 import { upsertProvider } from "./store.ts"
 
+interface ProviderEditorContext {
+  provider?: ProviderView
+}
+
 export interface ProviderEditorHandle {
-  open(trigger: HTMLButtonElement, provider?: ProviderView): void
+  handleOpen(context: ProviderEditorContext): void
 }
 
 type SaveState = { kind: "idle" | "saving" } | { kind: "error"; message: string }
@@ -43,24 +47,21 @@ interface ProviderEditorProps {
 }
 
 export function ProviderEditor({ api, ref }: ProviderEditorProps) {
-  const [selection, setSelection] = useState<{ provider?: ProviderView } | null>(null)
+  const [selection, setSelection] = useState<ProviderEditorContext | null>(null)
   const [draft, setDraft] = useState(() => providerDraft())
   const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" })
   const nextRowId = useRef(0)
-  const origin = useRef<HTMLButtonElement>(null)
-  const nameInput = useRef<HTMLInputElement>(null)
   const provider = selection?.provider
   const saving = saveState.kind === "saving"
   const keepsKey = provider?.configured && URL.parse(provider.baseUrl)?.origin === URL.parse(draft.baseUrl.trim())?.origin
 
   useImperativeHandle(ref, () => ({
-    open(trigger, record) {
-      const initial = providerDraft(record)
-      origin.current = trigger
+    handleOpen(context) {
+      const initial = providerDraft(context.provider)
       nextRowId.current = initial.models.length
       setDraft(initial)
       setSaveState({ kind: "idle" })
-      setSelection({ provider: record })
+      setSelection(context)
     },
   }), [])
 
@@ -111,16 +112,6 @@ export function ProviderEditor({ api, ref }: ProviderEditorProps) {
           aria-modal="true"
           className="fixed inset-0 z-30 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-xl border border-line bg-canvas p-4 shadow-xl sm:p-6"
           onPointerDownOutside={(event) => event.preventDefault()}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault()
-            nameInput.current?.focus()
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            if (nameInput.current?.isConnected) return
-            origin.current?.focus()
-            origin.current = null
-          }}
         >
           <div className="flex items-center justify-between gap-3">
             <Dialog.Title className="text-base font-semibold">{provider ? "编辑供应商" : "添加供应商"}</Dialog.Title>
@@ -134,7 +125,7 @@ export function ProviderEditor({ api, ref }: ProviderEditorProps) {
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="grid min-w-0 gap-1.5 text-sm font-medium">
                   供应商名称
-                  <input ref={nameInput} className={fieldClassName} value={draft.name} onChange={(event) => updateDraft({ name: event.target.value })} required />
+                  <input className={fieldClassName} value={draft.name} onChange={(event) => updateDraft({ name: event.target.value })} required />
                 </label>
                 <div className="grid min-w-0 gap-1.5">
                   <label htmlFor="provider-api" className="text-sm font-medium">API 格式</label>

@@ -1,10 +1,15 @@
 import * as AlertDialog from "@animate-ui/react/primitives/radix-ui/alert-dialog"
-import { useImperativeHandle, useRef, useState, type Ref, type RefObject } from "react"
+import { useImperativeHandle, useState, type Ref } from "react"
 import { errorText } from "../error-text.ts"
 import { Button } from "./button.tsx"
 
+interface DeleteDialogContext {
+  id: string
+  description: string
+}
+
 export interface DeleteDialogHandle {
-  open(trigger: HTMLButtonElement, id: string, description: string): void
+  handleOpen(context: DeleteDialogContext): void
 }
 
 type RemovalState = { kind: "idle" | "deleting" } | { kind: "error"; message: string }
@@ -12,21 +17,17 @@ type RemovalState = { kind: "idle" | "deleting" } | { kind: "error"; message: st
 interface DeleteDialogProps {
   label: string
   onDelete(id: string): Promise<void>
-  fallback: RefObject<HTMLButtonElement | null>
   ref: Ref<DeleteDialogHandle>
 }
 
-export function DeleteDialog({ label, onDelete, fallback, ref }: DeleteDialogProps) {
-  const origin = useRef<HTMLButtonElement>(null)
-  const cancel = useRef<HTMLButtonElement>(null)
-  const [target, setTarget] = useState<{ id: string; description: string } | null>(null)
+export function DeleteDialog({ label, onDelete, ref }: DeleteDialogProps) {
+  const [target, setTarget] = useState<DeleteDialogContext | null>(null)
   const [state, setState] = useState<RemovalState>({ kind: "idle" })
   const deleting = state.kind === "deleting"
 
   useImperativeHandle(ref, () => ({
-    open(trigger, id, description) {
-      origin.current = trigger
-      setTarget({ id, description })
+    handleOpen(context) {
+      setTarget(context)
       setState({ kind: "idle" })
     },
   }), [])
@@ -55,13 +56,6 @@ export function DeleteDialog({ label, onDelete, fallback, ref }: DeleteDialogPro
         <AlertDialog.Content
           aria-modal="true"
           className="fixed inset-0 z-30 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[420px] overflow-y-auto rounded-xl border border-line bg-canvas p-5 shadow-xl sm:p-6"
-          onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            if (cancel.current?.isConnected) return
-            const target = origin.current?.isConnected ? origin.current : fallback.current
-            target?.focus()
-            origin.current = null
-          }}
         >
           <AlertDialog.Title className="text-base font-semibold">{label}？</AlertDialog.Title>
           <AlertDialog.Description className="mt-2 text-sm leading-6 text-muted wrap-anywhere">
@@ -70,7 +64,7 @@ export function DeleteDialog({ label, onDelete, fallback, ref }: DeleteDialogPro
           {state.kind === "error" && <p role="alert" className="mt-3 text-sm text-danger wrap-anywhere">{state.message}</p>}
           <div className="mt-5 flex justify-end gap-2">
             <Button asChild variant="outline">
-              <AlertDialog.Cancel ref={cancel} disabled={deleting}>取消</AlertDialog.Cancel>
+              <AlertDialog.Cancel disabled={deleting}>取消</AlertDialog.Cancel>
             </Button>
             <Button asChild type="error">
               <AlertDialog.Action disabled={deleting} onClick={(event) => { event.preventDefault(); void confirm() }}>

@@ -3,7 +3,8 @@ import { MemoryRouter, Navigate, Route, Routes } from "react-router"
 import type { WorkbenchApi } from "../shared/workbench.ts"
 import { Button } from "./components/button.tsx"
 import { errorText } from "./error-text.ts"
-import { SettingsPage } from "./settings/page.tsx"
+import { SettingsLayout } from "./settings/layout.tsx"
+import { ProviderSettingsPage } from "./settings/providers-page.tsx"
 import { setProviders } from "./settings/store.ts"
 import { WorkbenchPage } from "./workbench/page.tsx"
 import { workbenchActions } from "./workbench/store.ts"
@@ -64,7 +65,9 @@ export function App({ api }: { api?: WorkbenchApi }) {
     <MemoryRouter>
       <Routes>
         <Route path="/" element={<WorkbenchPage api={api} />} />
-        <Route path="/settings" element={<SettingsPage api={api} />} />
+        <Route path="/settings" element={<SettingsLayout />}>
+          <Route index element={<ProviderSettingsPage api={api} />} />
+        </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </MemoryRouter>

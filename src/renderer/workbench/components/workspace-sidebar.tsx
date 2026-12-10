@@ -31,8 +31,7 @@ export function WorkspaceSidebar({
   const tasks = useWorkbench((state) => state.tasks)
   const [collapsed, setCollapsed] = useState(() => new Set<string>())
   const rows = useRef(new Map<string, HTMLLIElement>())
-  const addButton = useRef<HTMLButtonElement>(null)
-  const removal = useRef<DeleteDialogHandle>(null)
+  const deleteDialogRef = useRef<DeleteDialogHandle>(null)
   const sessions = new Map<string, TaskSummary[]>()
   for (const task of tasks) {
     const group = sessions.get(task.workspace)
@@ -65,7 +64,7 @@ export function WorkspaceSidebar({
           <Terminal size={17} className="shrink-0 text-muted" />
           <span className="text-sm font-semibold tracking-tight">Akoder</span>
         </div>
-        <Button ref={addButton} variant="ghost" size="sm" icon={<FolderPlus />} disabled={!canCreate} onClick={addWorkspace} className="font-medium sm:justify-start">
+        <Button variant="ghost" size="sm" icon={<FolderPlus />} disabled={!canCreate} onClick={addWorkspace} className="font-medium sm:justify-start">
           {addingWorkspace ? "正在选择…" : "添加工作区"}
         </Button>
       </div>
@@ -137,11 +136,10 @@ export function WorkspaceSidebar({
                               aria-haspopup="dialog"
                               disabled={session.status === "running" || session.status === "waiting"}
                               className="text-muted not-disabled:hover:text-danger focus-visible:-outline-offset-2 [@media(hover:hover)]:opacity-0 group-hover/session:opacity-100 group-focus-within/session:opacity-100"
-                              onClick={(event) => removal.current?.open(
-                                event.currentTarget,
-                                session.id,
-                                `将永久删除“${session.title}”的会话历史和草稿。`,
-                              )}
+                              onClick={() => deleteDialogRef.current?.handleOpen({
+                                id: session.id,
+                                description: `将永久删除“${session.title}”的会话历史和草稿。`,
+                              })}
                             />
                           </li>
                         ))}
@@ -161,7 +159,7 @@ export function WorkspaceSidebar({
           <Link to="/settings">设置</Link>
         </Button>
       </div>
-      <DeleteDialog label="删除会话" fallback={addButton} ref={removal} onDelete={deleteTask} />
+      <DeleteDialog label="删除会话" ref={deleteDialogRef} onDelete={deleteTask} />
     </aside>
   )
 }

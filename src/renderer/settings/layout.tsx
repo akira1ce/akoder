@@ -1,0 +1,32 @@
+import { ArrowLeft, Server } from "lucide-react"
+import { Link, NavLink, Outlet } from "react-router"
+import { Button } from "../components/button.tsx"
+
+export function SettingsLayout() {
+  return (
+    <div className="grid h-dvh min-h-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[184px_minmax(0,1fr)] sm:grid-rows-1 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <aside className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto border-b border-line bg-sidebar p-3 sm:border-r sm:border-b-0">
+        <Button asChild variant="ghost" size="sm" icon={<ArrowLeft className="text-muted" />} className="self-start font-medium">
+          <Link to="/" replace>返回工作台</Link>
+        </Button>
+        <div>
+          <h1 className="px-2 text-sm font-semibold">设置</h1>
+          <nav aria-label="设置分类" className="mt-2">
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              icon={<Server className="text-muted" />}
+              className="w-full justify-start text-[13px] font-medium aria-[current=page]:bg-accent-soft focus-visible:-outline-offset-2"
+            >
+              <NavLink to="/settings" end>模型供应商</NavLink>
+            </Button>
+          </nav>
+        </div>
+      </aside>
+      <main className="min-h-0 min-w-0 overflow-y-auto px-4 sm:px-6">
+        <Outlet />
+      </main>
+    </div>
+  )
+}
