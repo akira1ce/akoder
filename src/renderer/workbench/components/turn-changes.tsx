@@ -80,7 +80,10 @@ export function ChangeDiffPanel({ api, taskId, ref }: { api: WorkbenchApi; taskI
     }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-20 bg-ink/25" />
-        <Dialog.Content className="fixed inset-y-0 right-0 z-30 flex w-full min-w-0 flex-col border-l border-line bg-canvas shadow-xl sm:w-[min(64rem,85vw)]">
+        <Dialog.Content
+          data-side="right"
+          className="fixed inset-y-0 right-0 z-30 flex w-full min-w-0 flex-col border-l border-line bg-canvas shadow-xl sm:w-[min(64rem,85vw)]"
+        >
           <header className="flex items-center justify-between border-b border-line px-4 py-2">
             <Dialog.Title className="text-sm font-semibold">本轮变更</Dialog.Title>
             <Dialog.Description className="sr-only">选择文件查看差异</Dialog.Description>
@@ -114,17 +117,19 @@ export function ChangeDiffPanel({ api, taskId, ref }: { api: WorkbenchApi; taskI
                 {!patch ? <p role="status" className="p-3 text-sm text-muted">正在读取变更…</p>
                   : "error" in patch ? <p role="alert" className="p-3 text-sm text-danger">{patch.error}</p>
                     : <pre tabIndex={0} className="min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-5">
-                      {patch.text.split("\n").map((line, index) => (
-                        <span
-                          key={index}
-                          className={`block w-max min-w-full px-3 ${index < 2 ? "text-muted"
-                            : line.startsWith("+") ? "bg-positive/10 text-positive"
-                              : line.startsWith("-") ? "bg-danger-soft text-danger"
-                                : line.startsWith("@@") ? "text-info" : ""}`}
-                        >
-                          {line || " "}
-                        </span>
-                      ))}
+                      {patch.text.split(/\r?\n/).slice(2).map((line, index) => {
+                        if (line.startsWith("@@")) return index > 0 ? <span key={index} aria-hidden="true" className="block h-2" /> : null
+
+                        const marker = line[0]
+                        if (marker !== " " && marker !== "+" && marker !== "-") return null
+                        const Line = marker === "+" ? "ins" : marker === "-" ? "del" : "span"
+                        const color = marker === "+" ? "bg-positive/10 text-positive" : marker === "-" ? "bg-danger-soft text-danger" : ""
+                        return (
+                          <Line key={index} className={`block w-max min-w-full px-3 no-underline ${color}`}>
+                            {line.slice(1) || " "}
+                          </Line>
+                        )
+                      })}
                     </pre>}
               </section>
             </div>
