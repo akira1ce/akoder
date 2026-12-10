@@ -3,7 +3,9 @@ import { mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path"
 import {
   createAgentSession,
+  DEFAULT_COMPACTION_SETTINGS,
   DefaultResourceLoader,
+  estimateTokens,
   SessionManager,
   SettingsManager,
   type AgentSession,
@@ -43,6 +45,8 @@ interface Task {
   workspace: string
   createdAt: number
   model: ModelRef | null
+  contextTokens?: number
+  compacting?: boolean
   history: SessionManager
   session?: AgentSession
   runtime?: ModelRuntime
@@ -166,6 +170,10 @@ function promptTitle(content: Extract<Message, { role: "user" }>["content"]) {
   return textOf(content).replace(/\s+/g, " ").slice(0, 64)
 }
 
+function estimateHistory(history: SessionManager) {
+  return history.buildSessionContext().messages.reduce((total, message) => total + estimateTokens(message), 0)
+}
+
 function includesPath(parent: string, child: string): boolean {
   const path = relative(parent, child)
   return path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path)
@@ -245,6 +253,7 @@ export class Tasks {
     const task: Task = {
       id, workspace, createdAt, model, history, error: null, revision: 0, writing: false, toolResults: new Map(),
       title: first && promptTitle(first.content),
+      contextTokens: history.getLeafId() === null ? 0 : undefined,
     }
     this.records.set(id, task)
     return task
@@ -365,6 +374,7 @@ export class Tasks {
 
   private update(task: Task, entries = turnActivity(task, task.partial, task.toolResults)): TaskUpdate {
     const turn = task.turn
+    const model = task.model && this.models.getModel(task.model)?.model
     if (turn && !entries.some((entry) => entry.role === "user")) {
       entries.unshift({ id: turn.id + "-prompt", role: "user", text: turn.prompt })
     }
@@ -376,6 +386,12 @@ export class Tasks {
     return {
       ...this.summary(task),
       model: task.model,
+      context: model ? {
+        tokens: task.contextTokens ?? null,
+        contextWindow: model.contextWindow,
+        autoCompaction: task.session?.autoCompactionEnabled ?? DEFAULT_COMPACTION_SETTINGS.enabled,
+        compacting: task.compacting ?? false,
+      } : null,
       revision: task.revision,
       entries,
       approval: task.pending?.request ?? null,
@@ -385,6 +401,7 @@ export class Tasks {
 
   get(id: string): TaskView {
     const task = this.record(id)
+    if (task.model) task.contextTokens ??= estimateHistory(task.history)
     const lastCompleted = task.turn ? task.turn.previousEntry : task.history.getLeafId()
     return { ...this.update(task), history: historyPage(task.history, lastCompleted) }
   }
@@ -413,6 +430,7 @@ export class Tasks {
     try {
       await this.saveRecord(task, model)
       task.model = model
+      task.contextTokens = estimateHistory(task.history)
       return this.publish(task)
     } finally {
       task.savingModel = false
@@ -429,6 +447,8 @@ export class Tasks {
   }
 
   private async session(task: Task, { runtime, model }: ResolvedModel): Promise<AgentSession> {
+    this.checkWorkspace(task.workspace)
+    if (await realpath(task.workspace) !== task.workspace) throw new Error("工作目录的位置已变化，请重新选择")
     if (task.session && task.runtime === runtime) {
       const current = task.session.model
       if (current?.id !== model.id || current.provider !== model.provider) await task.session.setModel(model)
@@ -456,6 +476,14 @@ export class Tasks {
     })
     session.subscribe((event) => {
       const turn = task.turn
+      if (event.type === "compaction_start") {
+        task.compacting = true
+        if (task.controller?.signal.aborted) session.abortCompaction()
+      }
+      if (event.type === "compaction_end") {
+        task.compacting = false
+        if (event.result) task.contextTokens = event.result.estimatedTokensAfter
+      }
       if (event.type === "message_update") task.partial = event.message
       if (event.type === "message_end") task.partial = undefined
       if (event.type === "message_end" && event.message.role === "user") task.title ??= promptTitle(event.message.content)
@@ -485,15 +513,20 @@ export class Tasks {
     return session
   }
 
-  start(id: string, input: string) {
-    const task = this.record(id)
-    const prompt = input.trim()
-    if (!prompt) throw new Error("请输入任务内容")
+  private modelForRun(task: Task) {
     if (task.controller) throw new Error("这个任务还在运行")
     if (task.savingModel) throw new Error("正在保存模型选择")
     if (!task.model) throw new Error("请选择本会话使用的模型")
     const model = this.models.getModel(task.model)
     if (!model) throw new Error("当前模型不可用，请重新选择")
+    return model
+  }
+
+  start(id: string, input: string) {
+    const task = this.record(id)
+    const prompt = input.trim()
+    if (!prompt) throw new Error("请输入任务内容")
+    const model = this.modelForRun(task)
     const controller = new AbortController()
     task.controller = controller
     task.turn = { id: randomUUID(), prompt, previousEntry: task.history.getLeafId(), hasOutput: false, thinking: false, commits: [] }
@@ -503,10 +536,9 @@ export class Tasks {
   }
 
   private async run(task: Task, prompt: string, model: ResolvedModel, signal: AbortSignal) {
+    let session: AgentSession | undefined
     try {
-      this.checkWorkspace(task.workspace)
-      if (await realpath(task.workspace) !== task.workspace) throw new Error("工作目录的位置已变化，请重新选择")
-      const session = await this.session(task, model)
+      session = await this.session(task, model)
       if (signal.aborted) return
       await session.prompt(prompt)
       const last = session.messages.at(-1)
@@ -525,12 +557,51 @@ export class Tasks {
       } catch {
         task.error ??= "无法保存本轮文件变更"
       }
+      if (session) {
+        try {
+          const tokens = session.getContextUsage()?.tokens
+          task.contextTokens = typeof tokens === "number" && Number.isFinite(tokens) && tokens >= 0 ? tokens : estimateHistory(task.history)
+        } catch {
+          task.contextTokens = undefined
+        }
+      }
       const entries = turnActivity(task)
       task.turn = undefined
       task.toolResults.clear()
+      task.compacting = false
       task.controller = undefined
       task.run = undefined
       this.publish(task, entries)
+    }
+  }
+
+  async compact(id: string) {
+    const task = this.record(id)
+    const model = this.modelForRun(task)
+    const controller = new AbortController()
+    task.controller = controller
+    task.compacting = true
+    const run = this.runCompaction(task, model, controller.signal)
+    task.run = run
+    this.publish(task)
+    await run
+  }
+
+  private async runCompaction(task: Task, model: ResolvedModel, signal: AbortSignal) {
+    try {
+      const session = await this.session(task, model)
+      if (!signal.aborted) await session.compact()
+    } catch (cause) {
+      if (signal.aborted) return
+      if (cause instanceof Error && ["Already compacted", "Nothing to compact (session too small)"].includes(cause.message)) {
+        throw new Error("当前没有可压缩的旧上下文。", { cause })
+      }
+      throw cause
+    } finally {
+      task.compacting = false
+      task.controller = undefined
+      task.run = undefined
+      this.publish(task)
     }
   }
 

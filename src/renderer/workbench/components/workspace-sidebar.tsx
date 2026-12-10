@@ -58,7 +58,7 @@ export function WorkspaceSidebar({
   }))
 
   return (
-    <aside className="flex min-h-0 min-w-0 flex-col border-b border-line bg-sidebar px-3 pt-2 sm:border-r sm:border-b-0 sm:pt-3">
+    <aside className="flex min-h-0 min-w-0 flex-col bg-sidebar px-3 pt-2 ">
       <div className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-stretch sm:gap-2">
         <div className="flex h-8 items-center gap-2 px-2">
           <Terminal size={17} className="shrink-0 text-muted" />

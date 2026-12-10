@@ -49,8 +49,16 @@ export interface HistoryPage {
   before: string | null
 }
 
+export interface TaskContext {
+  tokens: number | null
+  contextWindow: number
+  autoCompaction: boolean
+  compacting: boolean
+}
+
 export interface TaskUpdate extends TaskSummary {
   model: ModelRef | null
+  context: TaskContext | null
   revision: number
   entries: Activity[]
   approval: Approval | null
@@ -70,6 +78,7 @@ export interface WorkbenchApi {
   getTaskHistory(taskId: string, before: string): Promise<HistoryPage>
   getChangeDiff(taskId: string, changesId: string, fileId: string): Promise<string>
   setTaskModel(taskId: string, model: ModelRef): Promise<TaskUpdate>
+  compactTask(taskId: string): Promise<void>
   runTask(taskId: string, prompt: string): Promise<TaskUpdate>
   cancelTask(taskId: string): Promise<void>
   replyToApproval(taskId: string, approvalId: string, approved: boolean): Promise<void>

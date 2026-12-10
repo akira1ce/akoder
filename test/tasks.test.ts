@@ -135,6 +135,66 @@ test("a session keeps its selected model across turns and restart without losing
   }
 })
 
+test("manual compaction refreshes context usage and preserves the saved transcript", async () => {
+  const { root, faux, tasks, open, until, createTask } = await fixture()
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let restored: Tasks | undefined
+  try {
+    const task = await createTask()
+    const history = SessionManager.create(task.workspace, join(root, "data", "tasks", task.id, "session"))
+    for (let turn = 0; turn < 4; turn++) {
+      history.appendMessage({ role: "user", content: `Turn ${turn}: ${"context ".repeat(6000)}`, timestamp: turn })
+      history.appendMessage(fauxAssistantMessage(`Answer ${turn}`))
+    }
+    restored = await open()
+    const before = restored.get(task.id)
+    assert.equal(before.context?.contextWindow, faux.getModel().contextWindow)
+    assert.equal(before.context.autoCompaction, true)
+    assert.ok(before.context.tokens && before.context.tokens > 20_000)
+
+    faux.setResponses([async () => {
+      started.resolve()
+      await release.promise
+      return fauxAssistantMessage("Summary of the earlier turns")
+    }])
+    const compacted = restored.compact(task.id)
+    await Promise.race([started.promise, compacted.then(() => assert.fail("compaction should be waiting for its summary"))])
+    assert.equal(restored.get(task.id).context?.compacting, true)
+    assert.throws(() => restored!.start(task.id, "Wait for the summary"), /还在运行/)
+    await assert.rejects(restored.setModel(task.id, task.model!), /运行期间/)
+    release.resolve()
+    await compacted
+
+    const after = restored.get(task.id)
+    assert.equal(after.status, "idle")
+    assert.equal(after.context?.compacting, false)
+    assert.ok(after.context.tokens && after.context.tokens < before.context.tokens)
+    assert.deepEqual(after.history, before.history)
+    const reloaded = await open()
+    try {
+      assert.equal(reloaded.get(task.id).context?.tokens, after.context.tokens)
+      assert.deepEqual(reloaded.get(task.id).history, before.history)
+    } finally {
+      await reloaded.close()
+    }
+
+    faux.setResponses([fauxAssistantMessage("", { stopReason: "error", errorMessage: "Fixture rejected the request" })])
+    const failed = until((item) => item.id === task.id && item.status === "error")
+    restored.start(task.id, "A new prompt that was saved before the request failed")
+    assert.ok(((await failed).context?.tokens ?? 0) > after.context.tokens)
+
+    const empty = await restored.create(task.workspace)
+    await assert.rejects(restored.compact(empty.id), /没有可压缩/)
+    assert.equal(restored.get(empty.id).status, "idle")
+  } finally {
+    release.resolve()
+    await restored?.close()
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("pages complete turns and publishes only the current turn", async () => {
   const { root, faux, tasks, open, until, createTask } = await fixture()
   const started = Promise.withResolvers<void>()

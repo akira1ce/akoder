@@ -9,13 +9,12 @@ export function WorkbenchHeader({ task }: { task: TaskSummary | undefined }) {
     <header className="sticky top-0 z-10 flex min-h-14 shrink-0 items-center border-b border-line bg-canvas px-4 py-2 sm:px-6">
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-2.5">
-          <h1 className="truncate text-sm font-semibold">{task?.title ?? "工作台"}</h1>
           {status && (
             <span role="status" className="inline-flex shrink-0 items-center gap-1.5 text-[11px] text-muted">
               <span className={`size-1.5 rounded-full ${status.dot}`} />
-              {status.label}
             </span>
           )}
+          <h1 className="truncate text-sm font-semibold">{task?.title ?? "工作台"}</h1>
         </div>
         {task && (
           <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-muted">

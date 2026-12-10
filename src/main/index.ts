@@ -82,6 +82,7 @@ async function start() {
   handle("getTaskHistory", (id, before) => tasks.getHistory(text(id), text(before)))
   handle("getChangeDiff", (id, changesId, fileId) => tasks.getChangeDiff(text(id), text(changesId), text(fileId)))
   handle("setTaskModel", (id, model) => tasks.setModel(text(id), parseModelRef(model)))
+  handle("compactTask", (id) => tasks.compact(text(id)))
   handle("runTask", (id, prompt) => tasks.start(text(id), text(prompt)))
   handle("cancelTask", (id) => tasks.cancel(text(id)))
   handle("replyToApproval", (id, approvalId, approved) => {

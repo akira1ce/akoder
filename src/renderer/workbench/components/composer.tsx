@@ -1,5 +1,6 @@
 import { ArrowUp, CornerDownLeft, Square } from "lucide-react"
 import { Link } from "react-router"
+import { useShallow } from "zustand/react/shallow"
 import type { ModelRef } from "../../../shared/providers.ts"
 import type { WorkbenchApi } from "../../../shared/workbench.ts"
 import { Button } from "../../components/button.tsx"
@@ -7,6 +8,7 @@ import { errorText } from "../../error-text.ts"
 import { useSettings } from "../../settings/store.ts"
 import { emptyDraft } from "../constant.ts"
 import { useWorkbench, workbenchActions } from "../store.ts"
+import { ContextControl } from "./context-control.tsx"
 import { ModelPicker } from "./model-picker.tsx"
 
 interface ComposerProps {
@@ -17,6 +19,7 @@ interface ComposerProps {
 export function Composer({ api, taskId }: ComposerProps) {
   const status = useWorkbench((state) => taskId ? state.views[taskId]?.status : undefined)
   const model = useWorkbench((state) => taskId ? state.views[taskId]?.model ?? null : null)
+  const context = useWorkbench(useShallow((state) => taskId ? state.views[taskId]?.context ?? null : null))
   const providers = useSettings((state) => state.providers)
   const active = status === "running" || status === "waiting"
   const draft = useWorkbench((state) => taskId ? state.drafts[taskId] ?? emptyDraft : emptyDraft)
@@ -27,6 +30,8 @@ export function Composer({ api, taskId }: ComposerProps) {
     : model ? `${model.modelId}（不可用）` : "选择模型"
   const canEdit = Boolean(status)
   const canSend = canEdit && Boolean(selected) && !active && !draft.pending && Boolean(draft.text.trim())
+  const canCompact = Boolean(selected) && (context?.tokens ?? 0) > 0 && !active && !draft.pending
+  const canCancel = active && (!draft.pending || draft.pending === "compact")
   const actionLabel = active ? "停止任务" : "发送指令"
 
   async function chooseModel(value: ModelRef) {
@@ -43,7 +48,7 @@ export function Composer({ api, taskId }: ComposerProps) {
   }
 
   async function submit(action: "send" | "cancel") {
-    if (!taskId || draft.pending || (action === "send" ? !canSend : !active)) return
+    if (!taskId || (action === "send" ? !canSend : !canCancel)) return
 
     workbenchActions.updateDraft(taskId, {
       pending: action, error: null,
@@ -60,6 +65,20 @@ export function Composer({ api, taskId }: ComposerProps) {
       workbenchActions.updateDraft(taskId, { error: errorText(cause, action === "send" ? "无法发送指令。" : "无法停止任务。") })
     } finally {
       workbenchActions.updateDraft(taskId, { pending: null, sendingRevision: undefined })
+    }
+  }
+
+  async function compact() {
+    if (!taskId || !canCompact) return
+    workbenchActions.updateDraft(taskId, { pending: "compact", error: null })
+    try {
+      await api.compactTask(taskId)
+    } catch (cause) {
+      workbenchActions.updateDraft(taskId, { error: errorText(cause, "无法压缩上下文。") })
+    } finally {
+      if (useWorkbench.getState().drafts[taskId]?.pending === "compact") {
+        workbenchActions.updateDraft(taskId, { pending: null })
+      }
     }
   }
 
@@ -92,6 +111,9 @@ export function Composer({ api, taskId }: ComposerProps) {
           ) : (
             <Link to="/settings" className="rounded-md px-2 py-1.5 text-xs font-medium text-ink hover:bg-accent-soft">配置模型供应商</Link>
           ))}
+          {selected && context && (
+            <ContextControl context={context} busy={context.compacting || draft.pending === "compact"} disabled={!canCompact} onCompact={() => { void compact() }} />
+          )}
           {selected && (
             <p className="hidden min-w-0 items-center gap-1.5 px-1 text-xs text-muted sm:flex">
               <CornerDownLeft size={14} className="shrink-0" />
@@ -105,7 +127,7 @@ export function Composer({ api, taskId }: ComposerProps) {
             aria-label={actionLabel}
             title={actionLabel}
             className="ml-auto rounded-full"
-            disabled={active ? Boolean(draft.pending) : !canSend}
+            disabled={active ? !canCancel : !canSend}
             onClick={active ? () => { void submit("cancel") } : undefined}
           />
         </div>
