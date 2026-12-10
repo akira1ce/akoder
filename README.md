@@ -15,7 +15,9 @@ npm run dev
 
 从左侧添加工作区，点击工作区右侧的 `+` 新建会话。输入区的模型菜单按供应商分组，选择的模型随会话保存。删除供应商后，使用该供应商的会话会保留历史，下次发送前需重新选择模型。Agent 读取的相关文件内容会随上下文发送到所选模型的接口地址。
 
-配置保存在 Electron 应用数据目录的 `settings.json`，供应商存为 `providers` 数组。API Key 通过 Electron 的系统密钥存储加密。已有的 DeepSeek 密钥会迁移到 DeepSeek 官方供应商。
+配置保存在 Electron 应用数据目录的 `settings.json`，供应商存为 `providers` 数组。主进程按顺序合并并保存各设置板块的更新。API Key 通过 Electron 的系统密钥存储加密。
+
+退出工作台后，可以在 `providers[].models[]` 中填写 `contextWindow`、`maxTokens`、`reasoning` 和 Chat Completions 的 `compat` 参数。例如，中转接口要求使用 `max_tokens` 时，可在对应模型上添加 `"compat": { "maxTokensField": "max_tokens" }`。
 
 文件搜索使用 ripgrep。Pi SDK 会查找本机的 `rg`，需要时将它安装到应用的数据目录。
 

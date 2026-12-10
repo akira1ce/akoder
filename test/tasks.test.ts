@@ -244,7 +244,7 @@ test("a workspace must be registered before creating a session", async () => {
   }
 })
 
-test("older task records appear in their workspace without rewriting the record", async () => {
+test("restoring a conversation without a saved model keeps history and requires a selection", async () => {
   const { root, workspace, tasks, open } = await fixture()
   try {
     const id = "06000000-0000-4000-8000-000000000000"
@@ -260,6 +260,7 @@ test("older task records appear in their workspace without rewriting the record"
     const restored = await open()
     assert.deepEqual(restored.listWorkspaces(), [{ name: "workspace", path }])
     assert.equal(restored.get(id).workspace, path)
+    assert.equal(restored.get(id).model, null)
     assert.deepEqual(restored.get(id).entries.map((item) => item.text), ["Older question", "Older answer"])
     assert.equal((await restored.create(path)).workspace, path)
     assert.equal(await readFile(join(directory, "task.json"), "utf8"), record)

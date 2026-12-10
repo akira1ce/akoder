@@ -1,6 +1,7 @@
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, safeStorage } from "electron"
+import { Settings } from "./settings.ts"
 
 let window: BrowserWindow | undefined
 
@@ -50,7 +51,8 @@ async function start() {
     import("./providers.ts"),
     import("./tasks.ts"),
   ])
-  const providers = await Providers.open(storage, safeStorage)
+  const settings = await Settings.open(storage)
+  const providers = await Providers.open(settings, safeStorage)
   const tasks = await Tasks.open(storage, providers, (task) => {
     const contents = window?.webContents
     if (contents && !contents.isDestroyed()) contents.send("workbench:taskUpdate", task)

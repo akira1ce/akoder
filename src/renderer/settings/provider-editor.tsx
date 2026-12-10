@@ -29,8 +29,8 @@ function providerDraft(provider?: ProviderView) {
     api: provider?.api ?? providerApis[0],
     apiKey: "",
     models: provider?.models.map((item, rowId) => ({
+      ...item,
       rowId,
-      id: item.id,
       name: item.name === item.id ? "" : item.name,
     })) ?? [{ rowId: 0, id: "", name: "" }],
   }
@@ -91,7 +91,9 @@ export function ProviderEditor({ api, ref }: ProviderEditorProps) {
         baseUrl: draft.baseUrl.trim(),
         api: draft.api,
         ...(apiKey && { apiKey }),
-        models: draft.models.map((item) => ({ id: item.id.trim(), name: item.name.trim() || item.id.trim() })),
+        models: draft.models.map(({ rowId: _rowId, ...item }) => ({
+          ...item, id: item.id.trim(), name: item.name.trim() || item.id.trim(),
+        })),
       })
       upsertProvider(saved)
       close()

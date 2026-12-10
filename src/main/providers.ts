@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto"
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
-import { dirname, join } from "node:path"
 import { InMemoryCredentialStore, InMemoryModelsStore } from "@earendil-works/pi-ai"
 import { getApiProvider } from "@earendil-works/pi-ai/compat"
 import { ModelRuntime } from "@earendil-works/pi-coding-agent"
-import { providerApis, type ModelRef, type ProviderConfig, type ProviderView } from "../shared/providers.ts"
+import {
+  providerApis, type ModelCompat, type ModelRef, type ProviderConfig, type ProviderModel, type ProviderView,
+} from "../shared/providers.ts"
+import type { Settings } from "./settings.ts"
 
 type SecretStorage = {
   isEncryptionAvailable(): boolean
@@ -15,8 +16,6 @@ type SecretStorage = {
 type StoredProvider = ProviderConfig & { encryptedApiKey?: string }
 type RegisteredProvider = { config: StoredProvider; runtime: ModelRuntime | null }
 
-export const legacyDeepSeekModel: ModelRef = { providerId: "deepseek", modelId: "deepseek-flash" }
-const deepSeekBaseUrl = "https://api.deepseek.com"
 const modelDefaults = {
   input: ["text"] as ["text"],
   reasoning: false,
@@ -24,6 +23,14 @@ const modelDefaults = {
   contextWindow: 32768,
   maxTokens: 4096,
 }
+
+const compatValues = {
+  maxTokensField: ["max_tokens", "max_completion_tokens"],
+  supportsStore: [true, false],
+  supportsReasoningEffort: [true, false],
+  requiresReasoningContentOnAssistantMessages: [true, false],
+  thinkingFormat: ["ant-ling", "baseten", "chat-template", "deepseek", "openai", "openrouter", "qwen", "qwen-chat-template", "string-thinking", "together", "zai"],
+} satisfies { [Key in keyof Required<ModelCompat>]: readonly NonNullable<ModelCompat[Key]>[] }
 
 function record(value: unknown, error: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(error)
@@ -46,6 +53,40 @@ export function parseModelRef(value: unknown): ModelRef {
   return { providerId: text(model.providerId, "无效的供应商 ID"), modelId: modelId(model.modelId) }
 }
 
+function parseModel(value: unknown): ProviderModel {
+  const input = record(value, "无效的模型配置")
+  const id = modelId(input.id)
+  if (input.name !== undefined && typeof input.name !== "string") throw new Error("无效的模型名称")
+  const model: ProviderModel = { id, name: input.name?.trim() || id }
+
+  for (const field of ["contextWindow", "maxTokens"] as const) {
+    const value = input[field]
+    if (value === undefined) continue
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+      throw new Error(`模型 ${field} 必须为正整数`)
+    }
+    model[field] = value
+  }
+  if ((model.maxTokens ?? modelDefaults.maxTokens) > (model.contextWindow ?? modelDefaults.contextWindow)) {
+    throw new Error("模型 maxTokens 不能超过 contextWindow")
+  }
+  if (input.reasoning !== undefined) {
+    if (typeof input.reasoning !== "boolean") throw new Error("模型 reasoning 必须为布尔值")
+    model.reasoning = input.reasoning
+  }
+  if (input.compat !== undefined) {
+    const compat = record(input.compat, "无效的模型兼容参数")
+    for (const [field, value] of Object.entries(compat)) {
+      const allowed = compatValues[field as keyof ModelCompat]
+      if (!Object.hasOwn(compatValues, field) || !allowed.some((option) => option === value)) {
+        throw new Error(`无效的模型兼容参数 ${field}`)
+      }
+    }
+    model.compat = { ...compat }
+  }
+  return model
+}
+
 function parseProvider(value: Record<string, unknown>, id: string): ProviderConfig {
   const name = text(value.name, "请输入供应商名称")
   const api = providerApis.find((item) => item === value.api)
@@ -58,12 +99,7 @@ function parseProvider(value: Record<string, unknown>, id: string): ProviderConf
   const baseUrl = url.origin + url.pathname.replace(/\/+$/, "")
 
   if (!Array.isArray(value.models) || !value.models.length) throw new Error("至少添加一个模型")
-  const models = value.models.map((item) => {
-    const model = record(item, "无效的模型配置")
-    const id = modelId(model.id)
-    if (model.name !== undefined && typeof model.name !== "string") throw new Error("无效的模型名称")
-    return { id, name: model.name?.trim() || id }
-  })
+  const models = value.models.map(parseModel)
   if (new Set(models.map((item) => item.id)).size !== models.length) throw new Error("供应商内的模型 ID 不能重复")
   return { id, name, baseUrl, api, models }
 }
@@ -109,17 +145,10 @@ async function register(config: StoredProvider, key: string | null): Promise<Reg
       ...options,
       fetch: (input, init) => fetch(input, { ...init, redirect: "error" }),
     }),
-    models: config.models.map((item) => {
-      const suffix = item.id.slice(item.id.lastIndexOf("/") + 1).toLowerCase()
-      const deepSeek = config.api === "openai-completions" && suffix.startsWith("deepseek-")
-      const known = deepSeek ? runtime.getModel("deepseek", suffix) : undefined
-      const defaults = config.baseUrl === deepSeekBaseUrl && known ? known : modelDefaults
-      return {
-        ...defaults, ...item, api: config.api, baseUrl,
-        ...(known && { reasoning: known.reasoning, thinkingLevelMap: known.thinkingLevelMap, compat: known.compat }),
-        ...(!known && deepSeek && { compat: { supportsStore: false, maxTokensField: "max_tokens" as const } }),
-      }
-    }),
+    models: config.models.map(({ compat, ...item }) => ({
+      ...modelDefaults, ...item, api: config.api, baseUrl,
+      ...(config.api === "openai-completions" && compat && { compat }),
+    })),
   })
   await runtime.setRuntimeApiKey(config.id, key)
   return { config, runtime }
@@ -130,76 +159,40 @@ function view(entry: RegisteredProvider): ProviderView {
   return { ...config, configured: entry.runtime !== null }
 }
 
-async function readOptional(file: string): Promise<Buffer | null> {
-  try {
-    return await readFile(file)
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause
-    return null
-  }
-}
-
 export class Providers {
-  private readonly file: string
+  private readonly settings: Settings
   private readonly secrets: SecretStorage
   private entries: RegisteredProvider[]
   private saving = false
 
-  private constructor(file: string, secrets: SecretStorage, entries: RegisteredProvider[]) {
-    this.file = file
+  private constructor(settings: Settings, secrets: SecretStorage, entries: RegisteredProvider[]) {
+    this.settings = settings
     this.secrets = secrets
     this.entries = entries
   }
 
-  static async open(storage: string, secrets: SecretStorage) {
-    const file = join(storage, "settings.json")
-    const stored = await readOptional(file)
-    if (stored) {
-      let configs: StoredProvider[]
-      try {
-        const settings = record(JSON.parse(stored.toString("utf8")), "无效的设置")
-        if (!Array.isArray(settings.providers)) throw new Error("无效的供应商列表")
-        configs = settings.providers.map((item) => {
-          const entry = record(item, "无效的供应商")
-          const id = text(entry.id, "无效的供应商 ID")
-          if (!/^(?:deepseek|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.test(id)) {
-            throw new Error("无效的供应商 ID")
-          }
-          if (entry.encryptedApiKey !== undefined && typeof entry.encryptedApiKey !== "string") {
-            throw new Error("无效的加密密钥")
-          }
-          return { ...parseProvider(entry, id), encryptedApiKey: entry.encryptedApiKey }
-        })
-        if (new Set(configs.map((item) => item.id)).size !== configs.length) throw new Error("供应商 ID 重复")
-      } catch (cause) {
-        throw new Error("无法读取模型供应商设置（settings.json）", { cause })
-      }
-      const entries = await Promise.all(configs.map((config) => register(config, decrypt(config, secrets))))
-      return new Providers(file, secrets, entries)
+  static async open(settings: Settings, secrets: SecretStorage) {
+    let configs: StoredProvider[]
+    try {
+      const { providers = [] } = settings.current
+      if (!Array.isArray(providers)) throw new Error("无效的供应商列表")
+      configs = providers.map((item) => {
+        const entry = record(item, "无效的供应商")
+        const id = text(entry.id, "无效的供应商 ID")
+        if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {
+          throw new Error("无效的供应商 ID")
+        }
+        if (entry.encryptedApiKey !== undefined && typeof entry.encryptedApiKey !== "string") {
+          throw new Error("无效的加密密钥")
+        }
+        return { ...parseProvider(entry, id), encryptedApiKey: entry.encryptedApiKey }
+      })
+      if (new Set(configs.map((item) => item.id)).size !== configs.length) throw new Error("供应商 ID 重复")
+    } catch (cause) {
+      throw new Error("无法读取模型供应商设置（settings.json）", { cause })
     }
-
-    const legacyKey = await readOptional(join(storage, "deepseek.key"))
-    if (!legacyKey) return new Providers(file, secrets, [])
-    const config: StoredProvider = {
-      id: legacyDeepSeekModel.providerId,
-      name: "DeepSeek",
-      baseUrl: deepSeekBaseUrl,
-      api: "openai-completions",
-      models: [{ id: legacyDeepSeekModel.modelId, name: "DeepSeek Flash" }],
-    }
-    let key: string | null = null
-    if (secrets.isEncryptionAvailable()) {
-      try {
-        key = parseKey(secrets.decryptString(legacyKey))
-      } catch {
-        // A key copied from another account needs to be entered again.
-      }
-    }
-    if (key) config.encryptedApiKey = encrypt(key, config.baseUrl, secrets)
-    const entries = [await register(config, key)]
-    const providers = new Providers(file, secrets, entries)
-    await providers.persist(entries)
-    return providers
+    const entries = await Promise.all(configs.map((config) => register(config, decrypt(config, secrets))))
+    return new Providers(settings, secrets, entries)
   }
 
   list(): ProviderView[] {
@@ -262,16 +255,7 @@ export class Providers {
     }
   }
 
-  private async persist(entries: RegisteredProvider[]) {
-    await mkdir(dirname(this.file), { recursive: true, mode: 0o700 })
-    const temporary = `${this.file}.${randomUUID()}.tmp`
-    try {
-      const settings = { providers: entries.map((item) => item.config) }
-      await writeFile(temporary, JSON.stringify(settings, null, 2) + "\n", { flag: "wx", mode: 0o600 })
-      await rename(temporary, this.file)
-    } catch (cause) {
-      await rm(temporary, { force: true })
-      throw cause
-    }
+  private persist(entries: RegisteredProvider[]) {
+    return this.settings.update((current) => ({ ...current, providers: entries.map((item) => item.config) }))
   }
 }

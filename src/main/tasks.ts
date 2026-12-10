@@ -12,7 +12,7 @@ import {
 import type { Activity, Approval, TaskSummary, TaskView, Workspace } from "../shared/workbench.ts"
 import type { ModelRef } from "../shared/providers.ts"
 import { createFileTools } from "./file-tools.ts"
-import { legacyDeepSeekModel, parseModelRef, type Providers } from "./providers.ts"
+import { parseModelRef, type Providers } from "./providers.ts"
 
 type Message = AgentSession["messages"][number]
 type TaskModels = Pick<Providers, "defaultModel" | "getModel">
@@ -135,7 +135,7 @@ export class Tasks {
         if (typeof workspace !== "string" || !isAbsolute(workspace) || !Number.isFinite(createdAt)) {
           throw new Error("无效的任务记录")
         }
-        tasks.add(entry.name, workspace, createdAt, model == null ? model : parseModelRef(model))
+        tasks.add(entry.name, workspace, createdAt, model == null ? null : parseModelRef(model))
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn("无法打开任务记录", entry.name)
       }
@@ -143,14 +143,8 @@ export class Tasks {
     return tasks
   }
 
-  private add(id: string, workspace: string, createdAt: number, model: ModelRef | null | undefined): Task {
+  private add(id: string, workspace: string, createdAt: number, model: ModelRef | null): Task {
     const history = SessionManager.continueRecent(workspace, join(this.directory, id, "session"))
-    if (model === undefined) {
-      const context = history.buildSessionContext()
-      model = context.model
-        ? { providerId: context.model.provider, modelId: context.model.modelId }
-        : context.messages.length ? legacyDeepSeekModel : this.models.defaultModel()
-    }
     const task: Task = {
       id, workspace, createdAt, model, history, error: null, revision: 0, writing: false,
     }

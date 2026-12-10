@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, type TestContext } from "node:test"
 import { Providers } from "../src/main/providers.ts"
+import { Settings } from "../src/main/settings.ts"
 import type { SaveProviderInput } from "../src/shared/providers.ts"
 
 const secrets = {
@@ -26,9 +27,13 @@ async function storage(t: TestContext) {
   return directory
 }
 
+async function openProviders(directory: string) {
+  return Providers.open(await Settings.open(directory), secrets)
+}
+
 test("restores providers from a JSON array without exposing the API keys", async (t) => {
   const directory = await storage(t)
-  const providers = await Providers.open(directory, secrets)
+  const providers = await openProviders(directory)
   assert.deepEqual(providers.list(), [])
   const first = await providers.save(relay)
   const second = await providers.save({ ...relay, name: "Other relay" })
@@ -44,14 +49,14 @@ test("restores providers from a JSON array without exposing the API keys", async
     api: "openai-completions", configured: true,
     models: [{ id: "vendor/deepseek-flash", name: "DeepSeek Flash" }, { id: "vendor/model:free", name: "vendor/model:free" }],
   })
-  const reopened = await Providers.open(directory, secrets)
+  const reopened = await openProviders(directory)
   assert.deepEqual(reopened.list(), [first, second])
   assert.deepEqual(reopened.defaultModel(), { providerId: first.id, modelId: "vendor/deepseek-flash" })
 })
 
 test("requires a fresh key when moving a provider to another origin", async (t) => {
   const directory = await storage(t)
-  const providers = await Providers.open(directory, secrets)
+  const providers = await openProviders(directory)
   const first = await providers.save(relay)
   const edit = { id: first.id, ...relay, apiKey: "" }
   await assert.rejects(providers.save({ ...edit, baseUrl: "https://different.example/v1" }), /API Key/)
@@ -65,21 +70,25 @@ test("requires a fresh key when moving a provider to another origin", async (t) 
   const edited = JSON.parse(await readFile(file, "utf8"))
   edited.providers[0].baseUrl = "https://different.example/v1"
   await writeFile(file, JSON.stringify(edited))
-  const reopened = await Providers.open(directory, secrets)
+  const reopened = await openProviders(directory)
   assert.equal(reopened.list()[0].configured, false)
   assert.equal(reopened.getModel({ providerId: first.id, modelId: first.models[1].id }), undefined)
 })
 
 test("rejects unsupported APIs, invalid base URLs, and duplicate model IDs", async (t) => {
-  const providers = await Providers.open(await storage(t), secrets)
+  const providers = await openProviders(await storage(t))
   await assert.rejects(providers.save({ ...relay, api: "unsupported" }), /接口格式/)
   await assert.rejects(providers.save({ ...relay, baseUrl: "https://user:secret@relay.example/v1" }), /Base URL/)
   await assert.rejects(providers.save({ ...relay, models: [relay.models[0], relay.models[0]] }), /重复/)
+  await assert.rejects(providers.save({ ...relay, models: [{ ...relay.models[0], maxTokens: 0 }] }), /maxTokens/)
+  await assert.rejects(providers.save({
+    ...relay, models: [{ ...relay.models[0], compat: { maxTokensField: "invalid" } }],
+  }), /maxTokensField/)
   assert.deepEqual(providers.list(), [])
 })
 
 test("rejects conflicting provider names on creation and rename, ignoring case and surrounding spaces", async (t) => {
-  const providers = await Providers.open(await storage(t), secrets)
+  const providers = await openProviders(await storage(t))
   const first = await providers.save(relay)
   const duplicate = { ...relay, name: "  deepseek RELAY  " }
   await assert.rejects(providers.save(duplicate), /名称已存在/)
@@ -90,36 +99,48 @@ test("rejects conflicting provider names on creation and rename, ignoring case a
   assert.equal((await providers.save({ ...duplicate, id: first.id, apiKey: "" })).name, "deepseek RELAY")
 })
 
-test("deleting a provider removes its models and persists across restart", async (t) => {
+test("provider saves and deletes preserve other settings across restart", async (t) => {
   const directory = await storage(t)
-  await writeFile(join(directory, "deepseek.key"), secrets.encryptString("legacy-api-key"))
-  const providers = await Providers.open(directory, secrets)
+  const file = join(directory, "settings.json")
+  const appearance = { theme: "dark" }
+  await writeFile(file, JSON.stringify({ appearance, providers: [] }))
+  const providers = await openProviders(directory)
+  const first = await providers.save({ ...relay, name: "First relay" })
   const other = await providers.save(relay)
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")).appearance, appearance)
 
-  await providers.delete("deepseek")
-  assert.equal(providers.getModel({ providerId: "deepseek", modelId: "deepseek-flash" }), undefined)
-  assert.deepEqual((await Providers.open(directory, secrets)).list(), [other])
+  await providers.delete(first.id)
+  assert.equal(providers.getModel({ providerId: first.id, modelId: relay.models[0].id }), undefined)
+  assert.deepEqual((await openProviders(directory)).list(), [other])
   await providers.delete(other.id)
-  assert.deepEqual(JSON.parse(await readFile(join(directory, "settings.json"), "utf8")), { providers: [] })
-  assert.deepEqual((await Providers.open(directory, secrets)).list(), [])
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), { appearance, providers: [] })
+  assert.deepEqual((await openProviders(directory)).list(), [])
 })
 
-test("migrates a legacy key to the official DeepSeek endpoint", async (t) => {
-  const directory = await storage(t)
-  await writeFile(join(directory, "deepseek.key"), secrets.encryptString("legacy-api-key"))
-  const providers = await Providers.open(directory, secrets)
-  const [deepSeek] = providers.list()
-  assert.equal(deepSeek.id, "deepseek")
-  assert.equal(deepSeek.baseUrl, "https://api.deepseek.com")
-  assert.equal(deepSeek.configured, true)
-  assert.equal(providers.getModel({ providerId: "deepseek", modelId: "deepseek-flash" })?.model.baseUrl, "https://api.deepseek.com")
-  assert.deepEqual((await Providers.open(directory, secrets)).list(), [deepSeek])
+test("uses the same model defaults even when the endpoint and model ID match a built-in", async (t) => {
+  const providers = await openProviders(await storage(t))
+  const provider = await providers.save({ ...relay, baseUrl: "https://api.deepseek.com" })
+  const model = providers.getModel({ providerId: provider.id, modelId: relay.models[0].id })?.model
+  assert.ok(model)
+  assert.equal(model.provider, provider.id)
+  assert.equal(model.contextWindow, 32768)
+  assert.equal(model.reasoning, false)
+  assert.equal(model.compat, undefined)
 })
 
 test("streams from the selected relay endpoint for each API format", async (t) => {
   const directory = await storage(t)
-  const providers = await Providers.open(directory, secrets)
-  const id = "vendor/deepseek-flash"
+  const providers = await openProviders(directory)
+  const id = "vendor/custom:free"
+  const overrides = {
+    contextWindow: 65536,
+    maxTokens: 2048,
+    reasoning: true,
+    compat: {
+      maxTokensField: "max_tokens", supportsStore: false, supportsReasoningEffort: false,
+      requiresReasoningContentOnAssistantMessages: true, thinkingFormat: "deepseek",
+    },
+  } as const
   const text = "Streamed reply"
   const message = { type: "message", id: "msg", role: "assistant", content: [{ type: "output_text", text }] }
   const formats = [
@@ -151,17 +172,26 @@ test("streams from the selected relay endpoint for each API format", async (t) =
   for (const format of formats) {
     await t.test(format.api, async (test) => {
       const baseUrl = format.api === "anthropic-messages" ? "https://relay.example/ai/v1/v1/" : relay.baseUrl
-      const provider = await providers.save({ ...relay, name: format.api, baseUrl, api: format.api })
-      const reopened = await Providers.open(directory, secrets)
+      const model = { id, name: id, ...(format.api === "openai-completions" ? overrides : {}) }
+      const provider = await providers.save({ ...relay, name: format.api, baseUrl, api: format.api, models: [model] })
+      const reopened = await openProviders(directory)
       const selection = reopened.getModel({ providerId: provider.id, modelId: id })
       assert.ok(selection)
+      if (format.api === "openai-completions") assert.equal(selection.model.contextWindow, 65536)
       const fetch = test.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
         const request = new Request(input, init)
         const url = new URL(request.url)
         assert.equal(url.origin + url.pathname, "https://relay.example" + format.path)
         assert.equal(request.headers.get(format.header), format.auth)
         assert.equal(request.redirect, "error")
-        assert.equal((await request.json()).model, id)
+        const payload = await request.json()
+        assert.equal(payload.model, id)
+        if (format.api === "openai-completions") {
+          assert.equal(payload.max_tokens, 2048)
+          assert.equal(payload.max_completion_tokens, undefined)
+          assert.equal(payload.store, undefined)
+          assert.deepEqual(payload.thinking, { type: "disabled" })
+        }
         const stream = format.events.map((event) => {
           if (typeof event === "string") return `data: ${event}\n\n`
           const name = "type" in event ? `event: ${event.type}\n` : ""
