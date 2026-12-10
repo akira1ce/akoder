@@ -42,7 +42,7 @@
   }
 
   [data-streamdown="code-block-actions"] {
-    @apply gap-0.5 border-line bg-canvas px-0.5 py-0;
+    @apply gap-0.5 px-0.5 py-0;
   }
 
   [data-streamdown="code-block-body"] code > span::before {

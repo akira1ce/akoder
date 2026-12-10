@@ -54,6 +54,21 @@ test("restores providers from a JSON array without exposing the API keys", async
   assert.deepEqual(reopened.defaultModel(), { providerId: first.id, modelId: "vendor/deepseek-flash" })
 })
 
+test("loads a named provider ID with its own SDK registration", async (t) => {
+  const directory = await storage(t)
+  const { apiKey, ...config } = relay
+  const encryptedApiKey = secrets.encryptString(JSON.stringify({ origin: "https://relay.example", key: apiKey })).toString("base64")
+  await writeFile(join(directory, "settings.json"), JSON.stringify({ providers: [{ ...config, id: "deepseek", encryptedApiKey }] }))
+
+  const providers = await openProviders(directory)
+  const ref = { providerId: "deepseek", modelId: "vendor/deepseek-flash" }
+  assert.deepEqual(providers.defaultModel(), ref)
+  const selection = providers.getModel(ref)
+  assert.ok(selection)
+  assert.equal(selection.model.baseUrl, "https://relay.example/ai/v1")
+  assert.notEqual(selection.model.provider, ref.providerId)
+})
+
 test("requires a fresh key when moving a provider to another origin", async (t) => {
   const directory = await storage(t)
   const providers = await openProviders(directory)

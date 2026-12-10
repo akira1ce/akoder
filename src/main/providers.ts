@@ -16,6 +16,8 @@ type SecretStorage = {
 type StoredProvider = ProviderConfig & { encryptedApiKey?: string }
 type RegisteredProvider = { config: StoredProvider; runtime: ModelRuntime | null }
 
+const providerUuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
 const modelDefaults = {
   input: ["text"] as ["text"],
   reasoning: false,
@@ -124,6 +126,11 @@ function decrypt(config: StoredProvider, secrets: SecretStorage): string | null 
   }
 }
 
+function runtimeProviderId(id: string): string {
+  // Named IDs can collide with Pi's built-in provider IDs.
+  return providerUuid.test(id) ? id : `akoder-${id}`
+}
+
 async function register(config: StoredProvider, key: string | null): Promise<RegisteredProvider> {
   if (!key) return { config, runtime: null }
 
@@ -137,7 +144,8 @@ async function register(config: StoredProvider, key: string | null): Promise<Reg
     modelsPath: null,
     refreshOnCreate: false,
   })
-  runtime.registerProvider(config.id, {
+  const id = runtimeProviderId(config.id)
+  runtime.registerProvider(id, {
     name: config.name,
     baseUrl,
     api: config.api,
@@ -150,7 +158,7 @@ async function register(config: StoredProvider, key: string | null): Promise<Reg
       ...(config.api === "openai-completions" && compat && { compat }),
     })),
   })
-  await runtime.setRuntimeApiKey(config.id, key)
+  await runtime.setRuntimeApiKey(id, key)
   return { config, runtime }
 }
 
@@ -179,7 +187,7 @@ export class Providers {
       configs = providers.map((item) => {
         const entry = record(item, "无效的供应商")
         const id = text(entry.id, "无效的供应商 ID")
-        if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
           throw new Error("无效的供应商 ID")
         }
         if (entry.encryptedApiKey !== undefined && typeof entry.encryptedApiKey !== "string") {
@@ -206,7 +214,7 @@ export class Providers {
 
   getModel(ref: ModelRef) {
     const runtime = this.entries.find((item) => item.config.id === ref.providerId)?.runtime
-    const model = runtime?.getModel(ref.providerId, ref.modelId)
+    const model = runtime?.getModel(runtimeProviderId(ref.providerId), ref.modelId)
     return runtime && model ? { runtime, model } : undefined
   }
 
