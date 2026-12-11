@@ -1,0 +1,58 @@
+appId: com.akoder.app
+productName: Akoder
+copyright: Copyright © 2026 akira1ce
+
+directories:
+  buildResources: build
+  output: dist
+
+# The renderer is bundled by Vite; the main process keeps its Pi SDK dependencies
+# external, so node_modules must ship. electron-builder drops devDependencies on its own.
+files:
+  - out/**
+  - package.json
+  - node_modules/**
+  - "!**/*.map"
+  - "!**/.DS_Store"
+  - "!node_modules/**/{test,tests,__tests__,docs,examples}/**"
+
+asar: true
+# `file-tools.ts` resolves the Pi package at runtime and imports `utils/tools-manager.js`
+# from it, so keep those packages on disk instead of inside the archive.
+asarUnpack:
+  - node_modules/@earendil-works/**
+
+# Fetch Electron from a mirror that stays reachable from mainland China; the default
+# GitHub release download stalls here. Set ELECTRON_BUILDER_BINARIES_MIRROR as well if
+# the builder's own tools (nsis, app-builder) fail to download.
+electronDownload:
+  mirror: https://npmmirror.com/mirrors/electron/
+
+mac:
+  category: public.app-category.developer-tools
+  darkModeSupport: true
+  # Distribution is a notarized DMG outside the App Store: the shell/git tools need
+  # `/usr/bin/sandbox-exec` to spawn children, which App Sandbox forbids.
+  #
+  # `identity: null` keeps local builds unsigned: this machine only has an Apple
+  # Development certificate, and auto-discovery makes codesign wait on a keychain
+  # prompt that never resolves in a headless build. Remove this line once a
+  # Developer ID + notarization credentials exist (see TODO.md T1).
+  identity: null
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+
+dmg:
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+linux:
+  category: Development
+  target:
+    - AppImage
+
+win:
+  target:
+    - nsis

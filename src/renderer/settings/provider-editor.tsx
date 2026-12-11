@@ -2,7 +2,7 @@ import * as Dialog from "@animate-ui/react/primitives/radix-ui/dialog"
 import * as Select from "@animate-ui/react/primitives/radix-ui/select"
 import { Check, ChevronDown, Plus, X } from "lucide-react"
 import { useImperativeHandle, useRef, useState, type Ref, type SubmitEvent } from "react"
-import { providerApis, type ProviderApi, type ProviderView } from "../../shared/providers.ts"
+import { clientPresets, codexUserAgent, providerApis, type ClientPreset, type ProviderApi, type ProviderView } from "../../shared/providers.ts"
 import type { WorkbenchApi } from "../../shared/workbench.ts"
 import { Button } from "../components/button.tsx"
 import { errorText } from "../error-text.ts"
@@ -24,6 +24,11 @@ const apiLabels = {
   "anthropic-messages": "Anthropic Messages",
 } satisfies Record<ProviderApi, string>
 
+const clientLabels = {
+  default: "默认（pi）",
+  codex: "Codex CLI",
+} satisfies Record<ClientPreset, string>
+
 const fieldClassName = "min-h-9 w-full min-w-0 rounded-lg border border-line bg-canvas px-3 py-2 text-sm placeholder:text-muted"
 const modelColumns = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2rem] items-center gap-2"
 
@@ -33,6 +38,8 @@ function providerDraft(provider?: ProviderView) {
     baseUrl: provider?.baseUrl ?? "",
     api: provider?.api ?? providerApis[0],
     apiKey: "",
+    client: provider?.client?.preset ?? "default" as ClientPreset,
+    userAgent: provider?.client?.userAgent ?? codexUserAgent,
     models: provider?.models.map((item, rowId) => ({
       ...item,
       rowId,
@@ -93,6 +100,9 @@ export function ProviderEditor({ api, ref }: ProviderEditorProps) {
         baseUrl: draft.baseUrl.trim(),
         api: draft.api,
         ...(apiKey && { apiKey }),
+        client: draft.client === "codex"
+          ? { preset: "codex" as const, ...(draft.userAgent.trim() !== codexUserAgent && { userAgent: draft.userAgent.trim() }) }
+          : { preset: "default" as const },
         models: draft.models.map(({ rowId: _rowId, ...item }) => ({
           ...item, id: item.id.trim(), name: item.name.trim() || item.id.trim(),
         })),
@@ -164,6 +174,50 @@ export function ProviderEditor({ api, ref }: ProviderEditorProps) {
                   required
                 />
               </label>
+              <div className="grid gap-1.5">
+                <label htmlFor="provider-client" className="text-sm font-medium">客户端身份</label>
+                <Select.Root value={draft.client} disabled={saving} onValueChange={(value) => {
+                  const client = clientPresets.find((item) => item === value)
+                  if (client) updateDraft({ client })
+                }}>
+                  <Select.Trigger id="provider-client" className={`${fieldClassName} flex items-center justify-between gap-2 text-left enabled:hover:bg-surface`}>
+                    <span className="truncate"><Select.Value>{clientLabels[draft.client]}</Select.Value></span>
+                    <Select.Icon asChild><ChevronDown size={15} className="shrink-0 text-muted" /></Select.Icon>
+                  </Select.Trigger>
+                  <Select.Portal>
+                    <Select.Content position="popper" align="start" sideOffset={4} className="z-50 min-w-(--radix-select-trigger-width) rounded-lg border border-line bg-canvas p-1 shadow-lg">
+                      <Select.Viewport>
+                        {clientPresets.map((item) => (
+                          <Select.Item key={item} value={item} className="flex cursor-default items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm outline-none data-highlighted:bg-surface">
+                            <Select.ItemText>{clientLabels[item]}</Select.ItemText>
+                            <Select.ItemIndicator><Check size={14} /></Select.ItemIndicator>
+                          </Select.Item>
+                        ))}
+                      </Select.Viewport>
+                    </Select.Content>
+                  </Select.Portal>
+                </Select.Root>
+                {draft.client === "codex" && (
+                  <>
+                    <label htmlFor="provider-user-agent" className="mt-1 text-xs font-medium text-muted">User-Agent</label>
+                    <input
+                      id="provider-user-agent"
+                      spellCheck={false}
+                      autoCapitalize="none"
+                      autoComplete="off"
+                      className={`${fieldClassName} font-mono`}
+                      value={draft.userAgent}
+                      onChange={(event) => updateDraft({ userAgent: event.target.value })}
+                      required
+                    />
+                  </>
+                )}
+                <p className="text-xs leading-5 text-muted">
+                  {draft.client === "codex"
+                    ? "请求会以 Codex CLI 的 User-Agent 发出，供只接受该客户端的接口使用。中转若校验具体版本，改上面的值即可。"
+                    : "请求以 pi 的 User-Agent 发出。中转站只接受 Codex 客户端时，切到 Codex CLI。"}
+                </p>
+              </div>
               <div className="grid gap-1.5">
                 <label htmlFor="provider-api-key" className="text-sm font-medium">API Key</label>
                 <input

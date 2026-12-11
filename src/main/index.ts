@@ -5,6 +5,9 @@ import { Settings } from "./settings.ts"
 
 const background = { light: "#ffffff", dark: "#1b1b1f" } as const
 
+// Matches the appId in electron-builder.yml; Windows uses it for notifications.
+app.setAppUserModelId("com.akoder.app")
+
 let window: BrowserWindow | undefined
 
 function openWindow() {

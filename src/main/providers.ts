@@ -3,7 +3,7 @@ import { InMemoryCredentialStore, InMemoryModelsStore } from "@earendil-works/pi
 import { getApiProvider } from "@earendil-works/pi-ai/compat"
 import { ModelRuntime } from "@earendil-works/pi-coding-agent"
 import {
-  providerApis, type ModelCompat, type ModelRef, type ProviderConfig, type ProviderModel, type ProviderView,
+  clientPresets, codexUserAgent, providerApis, type ModelCompat, type ModelRef, type ProviderClient, type ProviderConfig, type ProviderModel, type ProviderView,
 } from "../shared/providers.ts"
 import type { Settings } from "./settings.ts"
 
@@ -103,7 +103,21 @@ function parseProvider(value: Record<string, unknown>, id: string): ProviderConf
   if (!Array.isArray(value.models) || !value.models.length) throw new Error("至少添加一个模型")
   const models = value.models.map(parseModel)
   if (new Set(models.map((item) => item.id)).size !== models.length) throw new Error("供应商内的模型 ID 不能重复")
-  return { id, name, baseUrl, api, models }
+  const client = parseClient(value.client)
+  return { id, name, baseUrl, api, models, ...(client && { client }) }
+}
+
+function parseClient(value: unknown): ProviderClient | undefined {
+  if (value === undefined) return undefined
+  const input = record(value, "无效的客户端身份")
+  const preset = clientPresets.find((item) => item === input.preset)
+  if (!preset) throw new Error("不支持的客户端身份")
+  if (input.userAgent === undefined) return { preset }
+  if (preset === "default") throw new Error("默认客户端不支持自定义 User-Agent")
+  if (typeof input.userAgent !== "string") throw new Error("User-Agent 必须是字符串")
+  const userAgent = input.userAgent.trim()
+  if (!userAgent || userAgent.length > 256 || /[\r\n]/u.test(userAgent)) throw new Error("User-Agent 格式无效")
+  return { preset, userAgent }
 }
 
 function parseKey(value: unknown): string {
@@ -145,6 +159,8 @@ async function register(config: StoredProvider, key: string | null): Promise<Reg
     refreshOnCreate: false,
   })
   const id = runtimeProviderId(config.id)
+  // Only the User-Agent changes: pi's own attribution settings stay as they are.
+  const userAgent = config.client?.preset === "codex" ? config.client.userAgent ?? codexUserAgent : undefined
   runtime.registerProvider(id, {
     name: config.name,
     baseUrl,
@@ -152,6 +168,7 @@ async function register(config: StoredProvider, key: string | null): Promise<Reg
     streamSimple: (model, context, options) => api.streamSimple(model, context, {
       ...options,
       fetch: (input, init) => fetch(input, { ...init, redirect: "error" }),
+      ...(userAgent && { identity: { ...options?.identity, userAgent: { custom: userAgent } } }),
     }),
     models: config.models.map(({ compat, ...item }) => ({
       ...modelDefaults, ...item, api: config.api, baseUrl,

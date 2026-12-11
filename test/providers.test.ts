@@ -223,3 +223,48 @@ test("streams from the selected relay endpoint for each API format", async (t) =
     })
   }
 })
+
+test("a codex client identity replaces the User-Agent sent to the relay", async (t) => {
+  const providers = await openProviders(await storage(t))
+  const text = "Streamed reply"
+  const events = [
+    { id: "chunk", model: relay.models[0].id, choices: [{ index: 0, delta: { content: text }, finish_reason: "stop" }] },
+    "[DONE]",
+  ]
+  const agents: (string | null)[] = []
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    agents.push(new Request(input, init).headers.get("user-agent"))
+    const stream = events.map((event) => typeof event === "string"
+      ? `data: ${event}\n\n`
+      : `data: ${JSON.stringify(event)}\n\n`).join("")
+    return new Response(stream, { headers: { "content-type": "text/event-stream" } })
+  })
+
+  async function stream(client?: SaveProviderInput["client"]) {
+    const provider = await providers.save({ ...relay, name: `relay-${agents.length}`, ...(client && { client }) })
+    const selection = providers.getModel({ providerId: provider.id, modelId: relay.models[0].id })
+    assert.ok(selection)
+    const result = await selection.runtime.streamSimple(selection.model, {
+      messages: [{ role: "user", content: "Hello", timestamp: 1 }],
+    }).result()
+    assert.equal(result.stopReason, "stop", result.errorMessage)
+  }
+
+  await stream()
+  await stream({ preset: "codex" })
+  await stream({ preset: "codex", userAgent: "codex_cli_rs/9.9.9" })
+
+  assert.match(agents[0] ?? "", /^pi\//)
+  assert.equal(agents[1], "codex_cli_rs/0.50.0")
+  assert.equal(agents[2], "codex_cli_rs/9.9.9")
+})
+
+test("rejects unknown client presets and User-Agent overrides on the default client", async (t) => {
+  const providers = await openProviders(await storage(t))
+  await assert.rejects(providers.save({ ...relay, client: { preset: "claude-code" as never } }), /客户端身份/)
+  await assert.rejects(providers.save({ ...relay, client: { preset: "codex", userAgent: "  " } }), /User-Agent/)
+  await assert.rejects(providers.save({ ...relay, client: { preset: "codex", userAgent: "a\nb" } }), /User-Agent/)
+  await assert.rejects(providers.save({ ...relay, client: { preset: "codex", userAgent: "x".repeat(257) } }), /User-Agent/)
+  await assert.rejects(providers.save({ ...relay, client: { preset: "default", userAgent: "pi" } }), /默认客户端/)
+  assert.deepEqual(providers.list(), [])
+})

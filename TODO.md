@@ -1,0 +1,131 @@
+# Akoder 待办
+
+这份清单是唯一进度来源：新想法先写进来，不要只留在对话里。
+
+**约定**
+
+- 一次只做一项，做完勾掉并把「状态」改成 `已验收`，再开下一项。
+- 每项动手前先给一段**不改代码的短设计**（改哪些文件、怎么验证），批准后再写代码。数据库/协议/权限类改动不走捷径。
+- 提交前必过：`yarn typecheck && yarn test`。UI 改动另附手动验收步骤。
+- 排序理由：`M0` 是发布底座，后面所有项都要在「已打包的真实环境」里验证（签名、通知权限、沙箱、快捷键、请求指纹都受打包方式影响），所以先做；`M1` 是补缝+高频收益；`M2` 动交互；`M3` 最深、风险最高。
+
+**进度**
+
+| 里程碑 | 项 | 状态 |
+| --- | --- | --- |
+| M0 | 打包分发 | 已实现，待真机验收 |
+| M0 | Codex 客户端身份 | 已实现，待中转实测 |
+| M1 | 完成后通知 | 待设计 |
+| M1 | 会话改名 | 待设计 |
+| M1 | 工作区移除 | 待设计 |
+| M1 | AGENTS.md / 系统提示 | 待设计 |
+| M2 | 运行中引导（插话） | 待设计 |
+| M2 | 快捷键 + 命令面板 | 待设计 |
+| M3 | 回退 / 分支 | 待设计 |
+| M3 | 跨平台命令能力 | 待设计 |
+
+---
+
+## M0 发布底座
+
+### [~] T1 打包分发
+- **状态**：脚本与配置已写好（`electron-builder.yml`、`build/` 图标、`npm run dist` / `dist:dir`），剩下的是你在真机上验收签名与沙箱行为。
+- **已完成**
+  - electron-builder 26 + `electron-builder.yml`：appId `com.akoder.app`、产品名 `Akoder`、dmg（arm64 + x64）、Linux AppImage、Windows NSIS 目标。
+  - 依赖分层：主进程外置依赖留在 `dependencies`，渲染进程依赖移到 `devDependencies`（React/streamdown/motion 等不进包）。
+  - `asarUnpack: node_modules/@earendil-works/**`，满足 `file-tools.ts` 运行时 `import.meta.resolve` + 动态 import 的需要。
+  - 图标改为项目自带的 `build/icon.icns` / `build/icon.png` / `build/icons/`（原 `build/macos/` 已归位）。
+  - Electron 走 npmmirror 镜像（`electronDownload.mirror`）。
+  - 修了一个被打包放大的旧问题：生产 CSP 是 `script-src 'self'`，而 `index.html` 里有一段内联主题脚本，打包后会被拦。现在由 `electron.vite.config.ts` 在构建时按脚本内容算 `sha256` 加进 CSP，开发环境仍用 `'unsafe-inline'`。
+  - `app.setAppUserModelId("com.akoder.app")`，供 T3 通知使用（Windows 必需）。
+  - 产物为未签名包：`mac.identity: null`。本机只有 Apple Development 证书，自动查找会让 codesign 卡在钥匙串弹窗。
+- **待你在真机验证**
+  - `npm run dist:dir` 后打开 `.app`：首屏主题正确、无 CSP 报错（之前日志里能复现，已修）。
+  - 第一次 `grep` / 文件搜索：ripgrep 会下载到应用数据目录，打包后要能成功。
+  - 跑一轮含 `bash`、`git` 的任务：确认 `sandbox-exec` 在未签名、非 App Sandbox 的分发方式下可用。
+  - `npm run dist` 出 dmg，安装后同样跑上面两项。
+- **后续（有凭据时）**
+  - 删掉 `mac.identity: null`，补 Developer ID 签名 + notarize（`@electron/notarize` 已在 electron-builder 里）。x64 包需要在 Intel 机器或 Rosetta 下也验证一次。
+- **验收**：安装后能添加工作区 → 新建会话 → 跑一轮含 `read`/`grep`/`bash` 的任务 → 提交变更。
+
+### [~] T2 Codex 客户端身份
+- **状态**：已实现，只改 `identity.userAgent`（按你的意见：不用 headers / attribution / `openai-codex-responses`）。剩下的是用真实中转验收。
+- **实现**
+  - `src/shared/providers.ts`：`ProviderConfig.client?: { preset: "default" | "codex"; userAgent?: string }`，默认 UA 常量为 `codexUserAgent`（`codex_cli_rs/0.50.0`）。
+  - `src/main/providers.ts`：`parseClient` 校验预设与 UA（空白、换行、超 256 字符都拒；`default` 不允许自定义 UA）；`register()` 在 `streamSimple` 里合并 `identity: { ...options.identity, userAgent: { custom } }`，只覆盖 UA，保留 pi 自己的其它身份字段。
+  - `src/renderer/settings/provider-editor.tsx`：新增「客户端身份」选择；选 Codex 时出现可编辑的 User-Agent（默认已填）；偏离默认值才写进 `settings.json`。
+  - 测试：`test/providers.test.ts` 新增两条 —— 默认发出 `pi/` 、codex 发出预设/自定义 UA；非法预设与 UA 被拒。
+- **待你验收**：在你那个只接受 Codex 的中转上切到 Codex CLI，确认能流式回复；若仍被拒，先对照抓包看它到底校验什么（UA 前缀 / `originator` / `session_id` / `/responses` 载荷），再决定要不要扩到 headers。
+- **已知边界**：只伪装 User-Agent。若中转要求 `originator: codex_cli_rs` 或 Codex 特有的 `/responses` 载荷，需要返回这里加 headers 预设或新增 `openai-codex-responses` 接口格式（`pi-ai` 已自带该 API 实现）。
+
+---
+
+## M1 补缝与高频收益
+
+### [ ] T3 完成后通知
+- **目标**：任务在后台跑完（或转入「待确认」）时发系统通知；点击通知聚焦窗口并切到该会话。只在窗口失焦时发。
+- **改动点**：`src/main/index.ts`（`Notification`，`app.setAppUserModelId`）；`src/main/tasks.ts` 状态跃迁处（`run` 结束、`enterPendingApproval`）回调；`src/shared/workbench.ts` 视需要加设置项；点击回调走新增 IPC → 渲染进程 `workbenchActions.select`。
+- **验收**：开启两个会话并行跑，切到别的 app，先结束的那个弹通知，点击后窗口前置且选中该会话；窗口在前台时不打扰。
+
+### [ ] T4 会话改名
+- **目标**：侧栏会话可双击/F2 重命名，空标题回落到首条 prompt。改名后刷新仍保留。
+- **改动点**：`src/main/tasks.ts`（`renameTask`、`saveRecord` 已有 title 字段，另调 `session.setSessionName`）；`src/main/index.ts` + `src/preload/index.ts` + `src/shared/workbench.ts` 加 IPC；`src/renderer/workbench/components/workspace-sidebar.tsx` 行内编辑（Enter 保存 / Esc 取消 / 失焦保存）。
+- **验收**：改名后切换会话、重启应用都保持；空白标题被拒绝并恢复原名；键盘可完整操作。
+
+### [ ] T5 工作区移除
+- **目标**：能从侧栏移除工作区（只取消登记，不删磁盘文件）。
+- **改动点**：`src/main/tasks.ts`（新增 `removeWorkspace`，清理 `workspaces/<sha256>.json` 与 `registeredWorkspaces`）；IPC + `workspace-sidebar.tsx` 菜单项 + 现有 `DeleteDialog` 复用。
+- **待定**：该工作区下的会话怎么办 —— 建议「保留历史但折叠到「已移除」分组」并禁用新建；需确认后再实现。
+- **验收**：移除后重启不再出现；其上会话历史仍可打开查看，但不能再发新任务。
+
+### [ ] T6 AGENTS.md / 系统提示
+- **目标**：全局与项目级 `AGENTS.md` 参与上下文；`APPEND_SYSTEM.md` 追加系统提示。设置页可编辑。
+- **改动点**：`src/main/tasks.ts` `session()` 里 `noContextFiles: true` 改为 `false`（`resourceLoader` 已支持），确认 `agentDir` 指向 `<userData>/pi`；新增设置路由 `src/renderer/settings/`（读/写 `<agentDir>/AGENTS.md`、`APPEND_SYSTEM.md`，工作区 `AGENTS.md` 提供「在编辑器中打开」）；IPC `readInstructions` / `writeInstructions`。
+- **注意**：pi 安全文档把目录内指令视为不可信输入；这里按你的要求默认全量加载，不做信任弹窗。
+- **验收**：在工作区放一个 `AGENTS.md`（例如「回答用中文」），新会话立即遵守；修改后无需重启（新会话生效即可）；全局与项目级同时存在时项目级生效顺序符合 pi 的约定。
+
+---
+
+## M2 交互
+
+### [ ] T7 运行中引导（插话，UI 参考 Codex）
+- **目标**：任务运行时输入框保持可用；发送即插入当前轮（steer），可排队（followUp）；排队消息在对话里可见可取消；停止仍是显式中断。
+- **改动点**
+  - 主进程 `src/main/tasks.ts`：新增 `steerTask`（`session.steer(text)` 或 `prompt(text, { streamingBehavior })`），透传 `_steeringMessages` / `_followUpMessages` 的排队状态。
+  - `src/shared/workbench.ts`：`Activity` 增加排队/已插入的消息类型。
+  - `src/renderer/workbench/components/composer.tsx`（running 时不禁用输入，按钮语义改为「插入」）、`task-conversation.tsx`（排队消息行 + 取消）、`src/renderer/workbench/constant.ts` 文案。
+- **UI 参考**：Codex 的做法 —— 输入区常驻，正在跑时新消息进队列并以浅色/带「待发送」标记追加在对话末尾；`Esc`/停止按钮才是中断。
+- **验收**：跑长任务时插一句「改用 pnpm」，下一轮工具调用前生效且历史顺序正确；排队两条后可单独取消；中断后排队消息清空且 UI 不残留。
+
+### [ ] T8 快捷键 + 命令面板
+- **目标**：常用动作有键盘路径：`Cmd/Ctrl+K` 命令面板、`Cmd/Ctrl+Enter` 发送、`Esc` 停止、`Cmd+N` 新会话、`Cmd+Shift+O` 打开工作区、`Cmd+,` 设置。
+- **改动点**：`src/renderer/app.tsx` 挂全局键盘处理与面板；新增 `src/renderer/components/command-palette.tsx`（当前无 `cmdk` 依赖，用 Dialog + 自建可过滤列表，或显式引入 `cmdk`）；`src/main/index.ts` 加应用 `Menu`（macOS 加速键 + 标准编辑菜单，现在完全缺失导致 Cmd+C/V 在某些输入框可能不生效）；面板项来源于 `workbenchActions`。
+- **验收**：面板能切会话、新建会话、切模型、压缩、开设置；输入法组合输入时快捷键不误触发；`Cmd+C/V` 在输入框正常。
+
+---
+
+## M3 深度能力
+
+### [ ] T9 回退 / 分支
+- **目标**：从任意一条用户消息「从这里重来」：截断后续内容、恢复当时的输入、可以带一句说明（走 pi 的分支摘要）。也可只读回看旧分支。
+- **改动点**：`src/main/tasks.ts` 用 `getUserMessagesForForking()` + `navigateTree(entryId, { summarize, customInstructions })`；IPC `forkTask`；`src/renderer/workbench/components/task-conversation.tsx` 每条用户消息加操作；`src/renderer/workbench/store.ts` 历史缓存要能整体替换（现在是 append-only）。
+- **风险**：`turnChangesType` 的自定义 entry 在旧分支上仍存在，回退后本轮的「变更行」语义要对齐（建议回退时同时截断即可，不要试图复用）。`getTaskHistory` 的分页游标也要能失效重取。
+- **验收**：从第 2 轮重来后，第 3 轮及之后不可见但未丢失（切回旧分支能看到）；再次运行产生新分支；变更面板不展示被抛弃分支的文件变更。
+
+### [ ] T10 跨平台命令能力
+- **目标**：Linux（至少）能用 bash/git 工具；Windows 给出明确降级提示而不是静默缺失。
+- **现状**：`src/main/command-tools.ts` 在非 macOS 直接 `return []`，等于 Linux/Windows 上 agent 没有命令能力，UI 无任何提示。
+- **改动点**：抽一层 `createSandbox(platform)`；Linux 走 `bwrap`（bubblewrap）实现同样的「只读工作区 + 可写 TMPDIR + 禁网」策略，存在性探测 + 缺失时降级；Windows 先降级为「只读工具集 + 明示」；`src/renderer/workbench/constant.ts` / 顶栏加能力提示。
+- **验收**：Linux 上 `bash` 能跑 `ls`、不能写工作区、能写 `TMPDIR`；无 bwrap 时 UI 明确说明且任务仍可运行（只能改文件）。
+
+---
+
+## 后续候选（未排期）
+
+- 模型高级参数 UI（`contextWindow` / `maxTokens` / `reasoning` / `compat` 目前只能手改 `settings.json`）。
+- 自动压缩开关、推理档位（`setThinkingLevel`）、自动重试状态展示。
+- 默认模型可选（现在是第一个已配置供应商的第一个模型，`providers.ts:210`）。
+- Diff 语法高亮（`turn-changes.tsx` 现在是裸 `<pre>`，项目已带 shiki）。
+- 用量统计（`getSessionStats` 的 token/cost）、会话导出（`exportToHtml` / `exportToJsonl`）。
+- 文件树浏览、会话全文搜索。
+- 图片输入（模型 `input: ["image"]`，现在靠「粘贴存文件 → 让模型 read」绕过）。

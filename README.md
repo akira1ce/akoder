@@ -19,6 +19,8 @@ npm run dev
 
 退出工作台后，可以在 `providers[].models[]` 中填写 `contextWindow`、`maxTokens`、`reasoning` 和 Chat Completions 的 `compat` 参数。例如，中转接口要求使用 `max_tokens` 时，可在对应模型上添加 `"compat": { "maxTokensField": "max_tokens" }`。
 
+只接受 Codex CLI 的中转站，可在供应商设置里把「客户端身份」切到 Codex CLI（等价于 `"client": { "preset": "codex" }`），请求会以 `codex_cli_rs/0.50.0` 作为 User-Agent 发出。需要别的版本时补 `"client": { "preset": "codex", "userAgent": "codex_cli_rs/x.y.z" }`。默认预设仍使用 pi 的 User-Agent，也只改 User-Agent。
+
 文件搜索使用 ripgrep。Pi SDK 会查找本机的 `rg`，需要时将它安装到应用的数据目录。
 
 ```sh
@@ -26,5 +28,21 @@ npm test
 npm run build
 npm start
 ```
+
+## 打包
+
+使用 electron-builder，配置在 [electron-builder.yml](electron-builder.yml)，图标在 [build](build)（`icon.icns` 给 macOS，`icon.png` 与 `icons/` 给 Linux/Windows）。
+
+```sh
+npm run dist:dir   # 只出未压缩的 .app，用于本地验证
+npm run dist       # 出 macOS dmg（arm64 + x64）
+```
+
+几点约定：
+
+- 主进程按依赖外置打包，`node_modules` 必须随包发布；渲染进程由 Vite 打包，所以 React 等前端依赖留在 `devDependencies`，不会进包。
+- `@earendil-works/**` 通过 `asarUnpack` 解包到磁盘，因为 `file-tools.ts` 在运行时会用 `import.meta.resolve` 动态加载其中的 `utils/tools-manager.js`。
+- `mac.identity: null` 表示当前不签名。本机只有 Apple Development 证书，自动查找会让 codesign 卡在钥匙串弹窗上；等有了 Developer ID 并配置好公证再删掉这一行。分发方式必须是 DMG（不启用 App Sandbox），否则 `/usr/bin/sandbox-exec` 无法派生子进程，`bash` / `git` 工具会失效。
+- Electron 从 npmmirror 镜像下载（`electronDownload.mirror`）。如果打包工具自身的二进制（nsis、app-builder）下载失败，再设置 `ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/`。
 
 Web 端在 [src/renderer](src/renderer)，使用 React、Tailwind CSS 和 Animate UI。MemoryRouter 管理工作台和设置两个页面。各自的组件和 Zustand store 放在 [workbench](src/renderer/workbench) 与 [settings](src/renderer/settings)。主进程在 [src/main](src/main) 嵌入 Pi SDK、管理会话和处理文件审批。
