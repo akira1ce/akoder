@@ -60,6 +60,35 @@ async function fixture() {
   return { root, workspace, faux, tasks, open, until, createTask }
 }
 
+test("flags a turn the model cut off at its output limit", async () => {
+  const { root, faux, tasks, until, createTask } = await fixture()
+  try {
+    const task = await createTask()
+    // A real length stop spends the whole output budget; below it the SDK would
+    // treat the cut-off response as recoverable and retry instead.
+    faux.setResponses([
+      {
+        ...fauxAssistantMessage("Half an ans", { stopReason: "length" }),
+        usage: {
+          input: 10, output: 1_000_000, cacheRead: 0, cacheWrite: 0, totalTokens: 1_000_010,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+      },
+      fauxAssistantMessage("Finished answer"),
+    ])
+    const cut = until((view) => view.id === task.id && view.status === "idle")
+    tasks.start(task.id, "Write something long")
+    assert.equal((await cut).truncated, true)
+
+    const finished = until((view) => view.id === task.id && view.status === "idle")
+    tasks.start(task.id, "继续")
+    assert.equal((await finished).truncated, false)
+  } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("file mentions match abbreviated paths across directories and respect workspace ignores", async () => {
   const { root, workspace, tasks, createTask } = await fixture()
   try {

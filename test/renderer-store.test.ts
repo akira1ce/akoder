@@ -19,6 +19,7 @@ const first: TaskUpdate = {
   context: null,
   entries: [{ id: "reply", role: "assistant", text: "最新回复", modelId: "latest" }],
   approval: null,
+  truncated: false,
   error: null,
 }
 

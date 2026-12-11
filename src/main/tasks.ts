@@ -41,6 +41,8 @@ interface ActiveTurn {
   hasOutput: boolean
   thinking: boolean
   commits: FileCommit[]
+  /** `stopReason` of the last assistant message this turn, whether or not it produced text. */
+  stopReason?: string
 }
 
 interface Task {
@@ -66,6 +68,8 @@ interface Task {
   toolResults: Map<string, ToolOutput>
   revision: number
   timer?: ReturnType<typeof setTimeout>
+  /** The last turn hit the model's output limit, so its answer is incomplete. */
+  truncated?: boolean
   error: string | null
 }
 
@@ -396,12 +400,14 @@ export class Tasks {
       context: model ? {
         tokens: task.contextTokens ?? null,
         contextWindow: model.contextWindow,
+        maxTokens: model.maxTokens,
         autoCompaction: task.session?.autoCompactionEnabled ?? DEFAULT_COMPACTION_SETTINGS.enabled,
         compacting: task.compacting ?? false,
       } : null,
       revision: task.revision,
       entries,
       approval: task.pending?.request ?? null,
+      truncated: task.truncated ?? false,
       error: task.error,
     }
   }
@@ -620,6 +626,7 @@ export class Tasks {
       if (event.type === "message_update") task.partial = event.message
       if (event.type === "message_end") task.partial = undefined
       if (event.type === "message_end" && event.message.role === "user") task.title ??= promptTitle(event.message.content)
+      if (event.type === "message_end" && event.message.role === "assistant" && turn) turn.stopReason = event.message.stopReason
       if (turn && (event.type === "message_update" || event.type === "message_end")) {
         if (event.message.role === "assistant") {
           turn.hasOutput ||= Boolean(textOf(event.message.content).trim())
@@ -664,6 +671,7 @@ export class Tasks {
     const controller = new AbortController()
     task.controller = controller
     task.turn = { id: randomUUID(), prompt, previousEntry: task.history.getLeafId(), hasOutput: false, thinking: false, commits: [] }
+    task.truncated = false
     task.error = null
     task.run = this.run(task, prompt, model, controller.signal)
     return this.publish(task)
@@ -699,6 +707,9 @@ export class Tasks {
           task.contextTokens = undefined
         }
       }
+      // A "length" stop ends the turn without an error, so the answer can silently
+      // disappear (reasoning models spend the whole output budget on thinking).
+      if (task.turn?.stopReason === "length") task.truncated = true
       const entries = turnActivity(task)
       task.turn = undefined
       task.toolResults.clear()

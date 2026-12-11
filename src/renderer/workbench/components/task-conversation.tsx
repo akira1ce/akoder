@@ -110,6 +110,8 @@ export function TaskConversation({ api, taskId, viewport, onContentChange, onOpe
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [continuing, setContinuing] = useState(false);
+  const [continueError, setContinueError] = useState<string | null>(null);
   const [olderError, setOlderError] = useState<string | null>(null);
   const before = history?.before;
 
@@ -189,6 +191,19 @@ export function TaskConversation({ api, taskId, viewport, onContentChange, onOpe
 
   useEffect(() => () => { olderRequest.current = null; }, []);
 
+  const continueTurn = useCallback(async () => {
+    if (continuing) return;
+    setContinuing(true);
+    setContinueError(null);
+    try {
+      workbenchActions.receiveTask(await api.runTask(taskId, "继续"));
+    } catch (cause) {
+      setContinueError(errorText(cause, "无法继续。"));
+    } finally {
+      setContinuing(false);
+    }
+  }, [api, continuing, taskId]);
+
   useEffect(() => {
     const root = viewport.current;
     const boundary = loadBoundary.current;
@@ -261,6 +276,24 @@ export function TaskConversation({ api, taskId, viewport, onContentChange, onOpe
               >
                 {historyRows.concat(rows.map((item) => renderRow(item, streamingId)))}
               </ol>
+            )}
+            {task.truncated && !active && (
+              <section
+                aria-label="本轮输出被截断"
+                className="mt-4 rounded-xl border border-line bg-warning/10 p-3 text-sm leading-6"
+              >
+                <p className="wrap-anywhere">
+                  本轮触发了模型的输出上限
+                  {task.context ? `（${task.context.maxTokens.toLocaleString()} tokens）` : ""}
+                  ，回答被截断。可以让模型继续；如果反复出现，说明这个模型的输出预算被设小了。
+                </p>
+                {continueError && <p role="alert" className="mt-2 text-danger wrap-anywhere">{continueError}</p>}
+                <div className="mt-2 flex justify-end">
+                  <Button size="sm" variant="outline" disabled={continuing} onClick={() => { void continueTurn(); }}>
+                    {continuing ? "继续中…" : "继续"}
+                  </Button>
+                </div>
+              </section>
             )}
             {task.approval && (
               <ApprovalCard

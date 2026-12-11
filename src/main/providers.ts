@@ -18,12 +18,17 @@ type RegisteredProvider = { config: StoredProvider; runtime: ModelRuntime | null
 
 const providerUuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
+/**
+ * Limits for a model the catalog does not know. They are deliberately generous:
+ * claiming less context than the endpoint really has compacts the session early,
+ * and claiming a smaller output budget truncates answers.
+ */
 const modelDefaults = {
   input: ["text"] as ["text"],
   reasoning: false,
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-  contextWindow: 32768,
-  maxTokens: 4096,
+  contextWindow: 128000,
+  maxTokens: 16384,
 }
 
 const compatValues = {
@@ -145,6 +150,46 @@ function runtimeProviderId(id: string): string {
   return providerUuid.test(id) ? id : `akoder-${id}`
 }
 
+/** A model ID an endpoint serves is often one Pi already catalogues; reuse its limits. */
+function catalogModel(runtime: ModelRuntime, baseUrl: string, id: string) {
+  let fallback: ReturnType<ModelRuntime["getModel"]>
+  const origin = new URL(baseUrl).origin
+  for (const provider of runtime.getProviders()) {
+    const model = runtime.getModel(provider.id, id)
+    if (!model) continue
+    try {
+      if (model.baseUrl && new URL(model.baseUrl).origin === origin) return model
+    } catch {
+      // A catalog base URL without a usable origin is not a match, it is still a candidate.
+    }
+    fallback ??= model
+  }
+  return fallback
+}
+
+function modelConfig(runtime: ModelRuntime, config: StoredProvider, baseUrl: string, item: ProviderModel) {
+  const { compat, ...explicit } = item
+  const known = catalogModel(runtime, config.baseUrl, item.id)
+  // Compat only applies to Chat Completions, and only when the catalog entry speaks the same API.
+  const knownCompat = config.api === "openai-completions" && known?.api === config.api ? known.compat : undefined
+  const inherited = known && {
+    contextWindow: known.contextWindow,
+    maxTokens: known.maxTokens,
+    reasoning: known.reasoning,
+    input: known.input,
+    cost: known.cost,
+    ...(knownCompat && { compat: knownCompat }),
+  }
+  return {
+    ...modelDefaults,
+    ...inherited,
+    ...explicit,
+    api: config.api,
+    baseUrl,
+    ...((compat || knownCompat) && { compat: { ...knownCompat, ...compat } }),
+  }
+}
+
 async function register(config: StoredProvider, key: string | null): Promise<RegisteredProvider> {
   if (!key) return { config, runtime: null }
 
@@ -170,10 +215,7 @@ async function register(config: StoredProvider, key: string | null): Promise<Reg
       fetch: (input, init) => fetch(input, { ...init, redirect: "error" }),
       ...(userAgent && { identity: { ...options?.identity, userAgent: { custom: userAgent } } }),
     }),
-    models: config.models.map(({ compat, ...item }) => ({
-      ...modelDefaults, ...item, api: config.api, baseUrl,
-      ...(config.api === "openai-completions" && compat && { compat }),
-    })),
+    models: config.models.map((item) => modelConfig(runtime, config, baseUrl, item)),
   })
   await runtime.setRuntimeApiKey(id, key)
   return { config, runtime }

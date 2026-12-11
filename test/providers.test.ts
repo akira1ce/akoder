@@ -132,15 +132,38 @@ test("provider saves and deletes preserve other settings across restart", async 
   assert.deepEqual((await openProviders(directory)).list(), [])
 })
 
-test("uses the same model defaults even when the endpoint and model ID match a built-in", async (t) => {
+test("uses the default limits for a model the catalog does not know", async (t) => {
   const providers = await openProviders(await storage(t))
   const provider = await providers.save({ ...relay, baseUrl: "https://api.deepseek.com" })
   const model = providers.getModel({ providerId: provider.id, modelId: relay.models[0].id })?.model
   assert.ok(model)
   assert.equal(model.provider, provider.id)
-  assert.equal(model.contextWindow, 32768)
+  assert.equal(model.contextWindow, 128000)
+  assert.equal(model.maxTokens, 16384)
   assert.equal(model.reasoning, false)
   assert.equal(model.compat, undefined)
+})
+
+test("inherits limits and compat for a model the built-in catalog knows", async (t) => {
+  const providers = await openProviders(await storage(t))
+  const provider = await providers.save({
+    ...relay,
+    baseUrl: "https://api.deepseek.com",
+    models: [{ id: "deepseek-flash", name: "flash" }, { id: "deepseek-v4-pro", name: "pro", maxTokens: 2048 }],
+  })
+  const flash = providers.getModel({ providerId: provider.id, modelId: "deepseek-flash" })?.model
+  assert.ok(flash)
+  assert.equal(flash.contextWindow, 1000000)
+  assert.equal(flash.maxTokens, 384000)
+  assert.equal(flash.reasoning, true)
+  const compat = flash.compat as Record<string, unknown> | undefined
+  assert.equal(compat?.thinkingFormat, "deepseek")
+  assert.equal(compat?.requiresReasoningContentOnAssistantMessages, true)
+
+  // A configured value still wins over the catalog.
+  const pro = providers.getModel({ providerId: provider.id, modelId: "deepseek-v4-pro" })?.model
+  assert.equal(pro?.maxTokens, 2048)
+  assert.equal(pro?.contextWindow, 1000000)
 })
 
 test("streams from the selected relay endpoint for each API format", async (t) => {

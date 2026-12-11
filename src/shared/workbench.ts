@@ -65,6 +65,7 @@ export interface HistoryPage {
 export interface TaskContext {
   tokens: number | null
   contextWindow: number
+  maxTokens: number
   autoCompaction: boolean
   compacting: boolean
 }
@@ -75,6 +76,8 @@ export interface TaskUpdate extends TaskSummary {
   revision: number
   entries: Activity[]
   approval: Approval | null
+  /** Set when the last turn stopped at the model's output limit instead of finishing. */
+  truncated: boolean
   error: string | null
 }
 

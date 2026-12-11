@@ -17,7 +17,7 @@ npm run dev
 
 配置保存在 Electron 应用数据目录的 `settings.json`，供应商存为 `providers` 数组。主进程按顺序合并并保存各设置板块的更新。API Key 通过 Electron 的系统密钥存储加密。
 
-退出工作台后，可以在 `providers[].models[]` 中填写 `contextWindow`、`maxTokens`、`reasoning` 和 Chat Completions 的 `compat` 参数。例如，中转接口要求使用 `max_tokens` 时，可在对应模型上添加 `"compat": { "maxTokensField": "max_tokens" }`。
+模型没填 `contextWindow`、`maxTokens`、`reasoning` 时，会先用 Pi 内置模型目录里的值（例如 `deepseek-flash` 会拿到 1M 上下文 / 384k 输出预算和对应的 compat），目录里没有的模型用推荐值 128k / 16k。需要覆盖时，可在 `providers[].models[]` 中写 `contextWindow`、`maxTokens`、`reasoning` 和 Chat Completions 的 `compat`。例如，中转接口要求使用 `max_tokens` 时，可在对应模型上添加 `"compat": { "maxTokensField": "max_tokens" }`。
 
 只接受 Codex CLI 的中转站，可在供应商设置里把「客户端身份」切到 Codex CLI（等价于 `"client": { "preset": "codex" }`），请求会以 `codex_cli_rs/0.50.0` 作为 User-Agent 发出。需要别的版本时补 `"client": { "preset": "codex", "userAgent": "codex_cli_rs/x.y.z" }`。默认预设仍使用 pi 的 User-Agent，也只改 User-Agent。
 
