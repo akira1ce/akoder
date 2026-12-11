@@ -81,6 +81,12 @@ async function start() {
   handle("getTask", (id) => tasks.get(text(id)))
   handle("getTaskHistory", (id, before) => tasks.getHistory(text(id), text(before)))
   handle("getChangeDiff", (id, changesId, fileId) => tasks.getChangeDiff(text(id), text(changesId), text(fileId)))
+  handle("previewTurnCommit", (id, changesId) => tasks.previewTurnCommit(text(id), text(changesId)))
+  handle("generateTurnCommitMessage", (id, changesId, revision) => tasks.generateTurnCommitMessage(text(id), text(changesId), text(revision)))
+  handle("commitTurn", (id, changesId, revision, message) => {
+    if (typeof message !== "string") throw new Error("无效的提交消息")
+    return tasks.commitTurn(text(id), text(changesId), text(revision), message)
+  })
   handle("searchTaskFiles", (id, query) => tasks.searchFiles(text(id), query))
   handle("saveTaskAttachment", (id, name, data) => tasks.saveAttachment(text(id), name, data))
   handle("setTaskModel", (id, model) => tasks.setModel(text(id), parseModelRef(model)))

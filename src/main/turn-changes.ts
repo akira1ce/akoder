@@ -12,7 +12,7 @@ export interface FileCommit {
   after: FileVersion | null
 }
 
-type StoredFileChange = ChangedFile & { patch: string }
+export type StoredFileChange = ChangedFile & { patch: string }
 
 export const turnChangesType = "akoder:turn-changes"
 

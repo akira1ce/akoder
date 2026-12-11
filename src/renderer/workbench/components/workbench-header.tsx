@@ -1,12 +1,13 @@
 import { FolderOpen } from "lucide-react"
+import type { ReactNode } from "react"
 import type { TaskSummary } from "../../../shared/workbench.ts"
 import { taskStatus } from "../constant.ts"
 
-export function WorkbenchHeader({ task }: { task: TaskSummary | undefined }) {
+export function WorkbenchHeader({ task, children }: { task: TaskSummary | undefined; children?: ReactNode }) {
   const status = task && taskStatus[task.status]
 
   return (
-    <header className="sticky top-0 z-10 flex min-h-14 shrink-0 items-center border-b border-line bg-canvas px-4 py-2 sm:px-6">
+    <header className="sticky top-0 z-10 flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas px-4 py-2 sm:px-6">
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-2.5">
           {status && (
@@ -23,6 +24,7 @@ export function WorkbenchHeader({ task }: { task: TaskSummary | undefined }) {
           </div>
         )}
       </div>
+      {children}
     </header>
   )
 }

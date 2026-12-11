@@ -1,5 +1,13 @@
-import type { Activity, TaskStatus } from "../../shared/workbench.ts"
+import type { Activity, TaskStatus, TurnChanges } from "../../shared/workbench.ts"
 import type { ConversationRow, ToolGroup } from "./types.ts"
+
+export function latestTurnChanges(entries: readonly Activity[]): TurnChanges | undefined {
+  for (let index = entries.length - 1; index >= 0; index--) {
+    const entry = entries[index]
+    if (entry.role === "changes") return entry
+    if (entry.role === "user") return undefined
+  }
+}
 
 export function groupToolCalls(entries: readonly Activity[], status: TaskStatus): ConversationRow[] {
   const lastPrompt = status === "running" || status === "waiting"

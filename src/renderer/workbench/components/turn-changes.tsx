@@ -1,13 +1,10 @@
-import * as Dialog from "@animate-ui/react/primitives/radix-ui/dialog"
-import { FileDiff, X } from "lucide-react"
-import { useEffect, useImperativeHandle, useState, type Ref } from "react"
-import type { Activity, ChangedFile, WorkbenchApi } from "../../../shared/workbench.ts"
+import * as Collapsible from "@animate-ui/react/primitives/radix-ui/collapsible"
+import { ChevronRight, FileDiff, ListChevronsUpDown, X } from "lucide-react"
+import { memo, useEffect, useRef, useState } from "react"
+import type { ChangedFile, TurnChanges, WorkbenchApi } from "../../../shared/workbench.ts"
 import { Button } from "../../components/button.tsx"
 import { errorText } from "../../error-text.ts"
-
-type TurnChanges = Extract<Activity, { role: "changes" }>
-type Selection = { changes: TurnChanges; file: ChangedFile }
-type Patch = { selection: Selection } & ({ text: string } | { error: string })
+import { TurnCommitDialog } from "./turn-commit-dialog.tsx"
 
 const changeLabel = {
   added: "新增",
@@ -25,117 +22,198 @@ function LineCounts({ additions, deletions }: Pick<ChangedFile, "additions" | "d
   )
 }
 
+function TurnLineCounts({ files }: { files: readonly ChangedFile[] }) {
+  return <LineCounts additions={files.reduce((sum, file) => sum + file.additions, 0)}
+    deletions={files.reduce((sum, file) => sum + file.deletions, 0)} />
+}
+
 export function TurnChangesRow({ changes, onOpen }: { changes: TurnChanges; onOpen(): void }) {
   const count = new Set(changes.files.map((file) => file.path)).size
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line px-3 py-1.5 text-sm">
       <FileDiff size={16} className="shrink-0 text-muted" aria-hidden="true" />
       <span className="font-medium">本轮变更 · {count} 个文件</span>
-      <LineCounts
-        additions={changes.files.reduce((sum, file) => sum + file.additions, 0)}
-        deletions={changes.files.reduce((sum, file) => sum + file.deletions, 0)}
-      />
+      <TurnLineCounts files={changes.files} />
       <Button variant="ghost" size="sm" className="ml-auto text-xs" onClick={onOpen}>查看变更</Button>
     </li>
   )
 }
 
-export interface ChangeDiffHandle {
-  handleOpen(context: TurnChanges): void
+export function DiffDivider({ size, setSize }: { size: number; setSize(size: number): void }) {
+  const drag = useRef<{ start: number; extent: number; size: number }>(null)
+  const min = 28
+  const max = 72
+  const resize = (value: number) => setSize(Math.min(max, Math.max(min, Math.round(value))))
+  return (
+    <div role="separator" tabIndex={0} aria-label="调整变更面板大小" aria-controls="workbench-diff"
+      aria-orientation="vertical" aria-valuemin={min} aria-valuemax={max} aria-valuenow={size}
+      className="relative z-10 w-px shrink-0 touch-none cursor-col-resize select-none bg-line before:absolute before:-inset-x-1 before:inset-y-0 hover:bg-accent focus-visible:bg-accent"
+      onPointerDown={(event) => {
+        if (event.button !== 0 || !event.currentTarget.parentElement) return
+        const rect = event.currentTarget.parentElement.getBoundingClientRect()
+        drag.current = { start: event.clientX, extent: rect.width, size }
+        event.currentTarget.setPointerCapture(event.pointerId)
+      }}
+      onPointerMove={(event) => {
+        const start = drag.current
+        if (!start || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+        resize(start.size + (start.start - event.clientX) * 100 / start.extent)
+      }}
+      onLostPointerCapture={() => { drag.current = null }}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowLeft") resize(size + 3)
+        else if (event.key === "ArrowRight") resize(size - 3)
+        else if (event.key === "Home") resize(min)
+        else if (event.key === "End") resize(max)
+        else return
+        event.preventDefault()
+      }}
+    />
+  )
 }
 
-export function ChangeDiffPanel({ api, taskId, ref }: { api: WorkbenchApi; taskId: string; ref: Ref<ChangeDiffHandle> }) {
-  const [selection, setSelection] = useState<Selection | null>(null)
-  const [loaded, setLoaded] = useState<Patch | null>(null)
-  const patch = loaded?.selection === selection ? loaded : null
+function fileName(file: ChangedFile) {
+  return file.fromPath === undefined ? file.path : `${file.fromPath} → ${file.path}`
+}
 
-  useImperativeHandle(ref, () => ({
-    handleOpen(changes) {
-      const file = changes.files[0]
-      if (file) setSelection({ changes, file })
-    },
-  }), [])
-
+const FilePatch = memo(function FilePatch({ api, taskId, changesId, fileId }: {
+  api: WorkbenchApi; taskId: string; changesId: string; fileId: string
+}) {
+  const [patch, setPatch] = useState<{ text: string } | { error: string } | null>(null)
   useEffect(() => {
-    if (!selection) return
-    let current = true
-    async function load(selected: Selection) {
-      try {
-        const text = await api.getChangeDiff(taskId, selected.changes.id, selected.file.id)
-        if (current) setLoaded({ selection: selected, text })
-      } catch (cause) {
-        if (current) setLoaded({ selection: selected, error: errorText(cause, "无法读取变更。") })
-      }
-    }
-    void load(selection)
-    return () => { current = false }
-  }, [api, taskId, selection])
+    let active = true
+    api.getChangeDiff(taskId, changesId, fileId).then(
+      (text) => { if (active) setPatch({ text }) },
+      (cause) => { if (active) setPatch({ error: errorText(cause, "无法读取变更。") }) },
+    )
+    return () => { active = false }
+  }, [api, taskId, changesId, fileId])
+
+  if (!patch) return <p role="status" className="p-3 text-sm text-muted">正在读取变更…</p>
+  if ("error" in patch) return <p role="alert" className="p-3 text-sm text-danger">{patch.error}</p>
+  const lines = patch.text.split(/\r?\n/).slice(2)
+  if (!lines.some((line) => line.startsWith("@@"))) return <p className="p-3 text-sm text-muted">无文本差异</p>
+  return (
+    <pre tabIndex={0} aria-label="文件差异" className="min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-5 focus-visible:-outline-offset-2">
+      {lines.map((line, index) => {
+        if (line.startsWith("@@")) return index > 0 ? <span key={index} aria-hidden="true" className="block h-2" /> : null
+        const marker = line[0]
+        if (marker !== " " && marker !== "+" && marker !== "-") return null
+        const Line = marker === "+" ? "ins" : marker === "-" ? "del" : "span"
+        const color = marker === "+" ? "bg-positive/10 text-positive" : marker === "-" ? "bg-danger-soft text-danger" : ""
+        return <Line key={index} className={`block w-max min-w-full px-3 no-underline ${color}`}>{line.slice(1) || " "}</Line>
+      })}
+    </pre>
+  )
+})
+
+interface PanelContentProps {
+  api: WorkbenchApi
+  taskId: string
+  changes: TurnChanges | undefined
+  latest: boolean
+  busy: boolean
+  loading: boolean
+  onClose(): void
+}
+
+function PanelContent({ api, taskId, changes, latest, busy, loading, onClose }: PanelContentProps) {
+  const [openFiles, setOpenFiles] = useState(() => new Set<string>())
+  const [selected, setSelected] = useState(changes?.files[0]?.id)
+  const files = changes?.files ?? []
+  const singleFileView = new Set(files.map((file) => file.path)).size > 20
+  const selectedFile = files.find((file) => file.id === selected)
+  const allOpen = files.length > 0 && files.every((file) => openFiles.has(file.id))
+
+  function toggleAll() {
+    setOpenFiles(allOpen ? new Set() : new Set(files.map((file) => file.id)))
+  }
+
+  function toggleFile(id: string, open: boolean) {
+    setOpenFiles((current) => {
+      const next = new Set(current)
+      if (open) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
 
   return (
-    <Dialog.Root open={selection !== null} onOpenChange={(open) => {
-      if (!open) {
-        setSelection(null)
-        setLoaded(null)
-      }
-    }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-20 bg-ink/25" />
-        <Dialog.Content
-          data-side="right"
-          className="fixed inset-y-0 right-0 z-30 flex w-full min-w-0 flex-col border-l border-line bg-canvas shadow-xl sm:w-[min(64rem,85vw)]"
-        >
-          <header className="flex items-center justify-between border-b border-line px-4 py-2">
-            <Dialog.Title className="text-sm font-semibold">本轮变更</Dialog.Title>
-            <Dialog.Description className="sr-only">选择文件查看差异</Dialog.Description>
-            <Button asChild variant="ghost" size="sm" icon={<X />}>
-              <Dialog.Close aria-label="关闭变更面板" />
-            </Button>
-          </header>
-          {selection && (
-            <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[220px_minmax(0,1fr)] md:grid-rows-1">
-              <ul aria-label="变更文件" className="max-h-48 min-h-0 space-y-1 overflow-y-auto border-b border-line bg-sidebar p-2 md:max-h-none md:border-r md:border-b-0">
-                {selection.changes.files.map((file) => (
-                  <li key={file.id}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-pressed={selection.file.id === file.id}
-                      className="w-full justify-start text-left font-normal aria-pressed:bg-accent-soft"
-                      onClick={() => setSelection({ changes: selection.changes, file })}
-                    >
-                      <span className="shrink-0 text-xs text-muted">{changeLabel[file.kind]}</span>
-                      <code className="min-w-0 flex-1 truncate text-xs" title={file.path}>{file.path}</code>
-                      <LineCounts additions={file.additions} deletions={file.deletions} />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-              <section aria-label="文件差异" className="flex min-h-0 min-w-0 flex-col">
-                <code className="block border-b border-line px-3 py-2 text-xs wrap-anywhere">
-                  {selection.file.fromPath && selection.file.fromPath + " → "}{selection.file.path}
-                </code>
-                {!patch ? <p role="status" className="p-3 text-sm text-muted">正在读取变更…</p>
-                  : "error" in patch ? <p role="alert" className="p-3 text-sm text-danger">{patch.error}</p>
-                    : <pre tabIndex={0} className="min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-5">
-                      {patch.text.split(/\r?\n/).slice(2).map((line, index) => {
-                        if (line.startsWith("@@")) return index > 0 ? <span key={index} aria-hidden="true" className="block h-2" /> : null
-
-                        const marker = line[0]
-                        if (marker !== " " && marker !== "+" && marker !== "-") return null
-                        const Line = marker === "+" ? "ins" : marker === "-" ? "del" : "span"
-                        const color = marker === "+" ? "bg-positive/10 text-positive" : marker === "-" ? "bg-danger-soft text-danger" : ""
-                        return (
-                          <Line key={index} className={`block w-max min-w-full px-3 no-underline ${color}`}>
-                            {line.slice(1) || " "}
-                          </Line>
-                        )
-                      })}
-                    </pre>}
-              </section>
-            </div>
+    <>
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-line px-3 py-2">
+        <div className="flex items-center gap-2.5">
+          <h2 id="workbench-diff-title" className="text-sm font-semibold">{latest ? "最后一轮变更" : "历史变更"}</h2>
+          <TurnLineCounts files={files} />
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {files.length > 0 && !singleFileView && (
+            <Button variant="ghost" size="sm" icon={<ListChevronsUpDown />} title={allOpen ? "收起全部" : "展开全部"}
+              aria-label={allOpen ? "收起全部" : "展开全部"} onClick={toggleAll} />
           )}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          {latest && changes && <TurnCommitDialog api={api} taskId={taskId} changesId={changes.id} disabled={busy} />}
+          <Button variant="ghost" size="sm" icon={<X />} aria-label="关闭变更面板" onClick={onClose} />
+        </div>
+      </header>
+      {!changes ? (
+        <p role="status" className="px-4 py-6 text-sm text-muted">{loading ? "正在读取变更…" : "本轮无文件变更"}</p>
+      ) : singleFileView ? (
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(7rem,35%)_minmax(0,1fr)]">
+          <ul aria-label="变更文件" className="min-h-0 space-y-0.5 overflow-y-auto border-r border-line bg-sidebar p-1.5">
+            {files.map((file) => (
+              <li key={file.id}>
+                <Button variant="ghost" size="sm" aria-pressed={file.id === selected} title={fileName(file)}
+                  className="w-full justify-start text-left font-normal aria-pressed:bg-accent-soft"
+                  onClick={() => setSelected(file.id)}>
+                  <code className="min-w-0 flex-1 truncate text-xs">{file.path}</code>
+                  <LineCounts additions={file.additions} deletions={file.deletions} />
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {selectedFile && (
+            <section aria-label={fileName(selectedFile)} className="flex min-h-0 min-w-0 flex-col">
+              <div className="flex shrink-0 items-start gap-2 border-b border-line px-3 py-2 text-xs">
+                <span className="shrink-0 text-muted">{changeLabel[selectedFile.kind]}</span>
+                <code className="wrap-anywhere">{fileName(selectedFile)}</code>
+              </div>
+              <FilePatch key={selectedFile.id} api={api} taskId={taskId} changesId={changes.id} fileId={selectedFile.id} />
+            </section>
+          )}
+        </div>
+      ) : (
+        <div aria-label="变更文件" className="min-h-0 flex-1 space-y-1.5 overflow-auto overscroll-contain p-2">
+          {files.map((file) => (
+            <Collapsible.Root key={file.id} open={openFiles.has(file.id)} onOpenChange={(open) => toggleFile(file.id, open)}
+              className="overflow-hidden rounded-lg border border-line">
+              <Button asChild variant="ghost" size="sm"
+                icon={<ChevronRight className="size-3.5 text-muted group-data-[state=open]:rotate-90 motion-safe:transition-transform" />}
+                className="group w-full justify-start rounded-none text-left font-normal focus-visible:-outline-offset-2">
+                <Collapsible.Trigger title={fileName(file)}>
+                  <span className="shrink-0 text-xs text-muted">{changeLabel[file.kind]}</span>
+                  <code className="min-w-0 flex-1 truncate text-xs">{fileName(file)}</code>
+                  <LineCounts additions={file.additions} deletions={file.deletions} />
+                </Collapsible.Trigger>
+              </Button>
+              <Collapsible.Content className="overflow-hidden">
+                {openFiles.has(file.id) && (
+                  <div className="border-t border-line bg-surface">
+                    <FilePatch api={api} taskId={taskId} changesId={changes.id} fileId={file.id} />
+                  </div>
+                )}
+              </Collapsible.Content>
+            </Collapsible.Root>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+export function ChangeDiffPanel({ size, ...props }: PanelContentProps & { size: number }) {
+  return (
+    <aside id="workbench-diff" aria-labelledby="workbench-diff-title" style={{ flexBasis: `${size}%` }}
+      className="flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden bg-canvas">
+      <PanelContent key={`${props.latest}:${props.changes?.id ?? ""}`} {...props} />
+    </aside>
   )
 }

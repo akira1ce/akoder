@@ -1,6 +1,6 @@
 import { FileDiff, LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { Approval, WorkbenchApi } from "../../../shared/workbench.ts";
+import type { Approval, TurnChanges, WorkbenchApi } from "../../../shared/workbench.ts";
 import { Button } from "../../components/button.tsx";
 import { errorText } from "../../error-text.ts";
 import { composerPrompt } from "../composer-content.ts";
@@ -9,7 +9,7 @@ import { useWorkbench, workbenchActions } from "../store.ts";
 import type { ConversationRow } from "../types.ts";
 import { MarkdownMessage } from "./markdown-message.tsx";
 import { ToolCallGroup } from "./tool-call-group.tsx";
-import { ChangeDiffPanel, TurnChangesRow, type ChangeDiffHandle } from "./turn-changes.tsx";
+import { TurnChangesRow } from "./turn-changes.tsx";
 
 interface TaskConversationProps {
   api: WorkbenchApi;
@@ -86,9 +86,10 @@ function ApprovalCard({
   );
 }
 
-export function TaskConversation({ api, taskId, viewport, onContentChange }: TaskConversationProps & {
+export function TaskConversation({ api, taskId, viewport, onContentChange, onOpenChanges }: TaskConversationProps & {
   viewport: RefObject<HTMLElement | null>;
   onContentChange(): void;
+  onOpenChanges(changes: TurnChanges): void;
 }) {
   const task = useWorkbench((state) => state.views[taskId]);
   const history = useWorkbench((state) => state.histories[taskId]?.page);
@@ -102,7 +103,6 @@ export function TaskConversation({ api, taskId, viewport, onContentChange }: Tas
   );
   const streamingId =
     task?.status === "running" ? task.entries.at(-1)?.id : undefined;
-  const diffRef = useRef<ChangeDiffHandle>(null);
   const list = useRef<HTMLOListElement>(null);
   const loadBoundary = useRef<HTMLDivElement>(null);
   const olderRequest = useRef<symbol | null>(null);
@@ -116,7 +116,7 @@ export function TaskConversation({ api, taskId, viewport, onContentChange }: Tas
   const renderRow = useCallback((item: ConversationRow, streamingId?: string) => {
     if (item.role === "tools") return <ToolCallGroup key={item.id} group={item} />;
     if (item.role === "changes") {
-      return <TurnChangesRow key={item.id} changes={item} onOpen={() => diffRef.current?.handleOpen(item)} />;
+      return <TurnChangesRow key={item.id} changes={item} onOpen={() => onOpenChanges(item)} />;
     }
     if (item.role === "assistant-status") {
       return (
@@ -138,7 +138,7 @@ export function TaskConversation({ api, taskId, viewport, onContentChange }: Tas
         <MarkdownMessage text={item.text} streaming={item.id === streamingId} />
       </li>
     );
-  }, []);
+  }, [onOpenChanges]);
   const historyRows = useMemo(() => groupToolCalls(history?.entries ?? [], "idle").map((item) => renderRow(item)), [history?.entries, renderRow]);
   const hasRows = historyRows.length + rows.length > 0;
 
@@ -281,7 +281,6 @@ export function TaskConversation({ api, taskId, viewport, onContentChange }: Tas
           </>
         )}
       </div>
-      <ChangeDiffPanel api={api} taskId={taskId} ref={diffRef} />
     </div>
   );
 }

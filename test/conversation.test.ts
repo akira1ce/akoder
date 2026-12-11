@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Activity } from "../src/shared/workbench.ts"
-import { groupToolCalls } from "../src/renderer/workbench/conversation.ts"
+import { groupToolCalls, latestTurnChanges } from "../src/renderer/workbench/conversation.ts"
 
 test("groups tools across assistant messages and tracks the current turn", () => {
   const first: Activity = { id: "prompt-1", role: "user", text: "Read these files" }
@@ -19,4 +19,13 @@ test("groups tools across assistant messages and tracks the current turn", () =>
     first, progress, { ...group, active: false }, next,
     { id: "tool-3", role: "tools", active: true, tools: [search] },
   ])
+})
+
+test("the latest completed turn can have no changes even when an older turn does", () => {
+  const changes: Activity = { id: "changes", role: "changes", files: [
+    { id: "0", path: "a.ts", kind: "modified", additions: 1, deletions: 1 },
+  ] }
+  const entries: Activity[] = [{ id: "prompt-1", role: "user", text: "Edit this file" }, changes]
+  assert.equal(latestTurnChanges(entries), changes)
+  assert.equal(latestTurnChanges([...entries, { id: "prompt-2", role: "user", text: "Explain it" }]), undefined)
 })
