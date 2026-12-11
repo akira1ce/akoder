@@ -76,19 +76,9 @@ function fileName(file: ChangedFile) {
   return file.fromPath === undefined ? file.path : `${file.fromPath} → ${file.path}`
 }
 
-const FilePatch = memo(function FilePatch({ api, taskId, changesId, fileId }: {
-  api: WorkbenchApi; taskId: string; changesId: string; fileId: string
-}) {
-  const [patch, setPatch] = useState<{ text: string } | { error: string } | null>(null)
-  useEffect(() => {
-    let active = true
-    api.getChangeDiff(taskId, changesId, fileId).then(
-      (text) => { if (active) setPatch({ text }) },
-      (cause) => { if (active) setPatch({ error: errorText(cause, "无法读取变更。") }) },
-    )
-    return () => { active = false }
-  }, [api, taskId, changesId, fileId])
+type FilePatchData = { text: string } | { error: string }
 
+const FilePatch = memo(function FilePatch({ patch }: { patch: FilePatchData | undefined }) {
   if (!patch) return <p role="status" className="p-3 text-sm text-muted">正在读取变更…</p>
   if ("error" in patch) return <p role="alert" className="p-3 text-sm text-danger">{patch.error}</p>
   const lines = patch.text.split(/\r?\n/).slice(2)
@@ -120,7 +110,37 @@ interface PanelContentProps {
 function PanelContent({ api, taskId, changes, latest, busy, loading, onClose }: PanelContentProps) {
   const [openFiles, setOpenFiles] = useState(() => new Set<string>())
   const [selected, setSelected] = useState(changes?.files[0]?.id)
+  const [patches, setPatches] = useState<ReadonlyMap<string, FilePatchData>>(() => new Map())
   const files = changes?.files ?? []
+
+  useEffect(() => {
+    if (!changes) return
+    let active = true
+    setPatches(new Map())
+    for (const file of changes.files) {
+      api.getChangeDiff(taskId, changes.id, file.id).then(
+        (text) => {
+          if (!active) return
+          setPatches((current) => {
+            if (current.has(file.id)) return current
+            const next = new Map(current)
+            next.set(file.id, { text })
+            return next
+          })
+        },
+        (cause) => {
+          if (!active) return
+          setPatches((current) => {
+            if (current.has(file.id)) return current
+            const next = new Map(current)
+            next.set(file.id, { error: errorText(cause, "无法读取变更。") })
+            return next
+          })
+        },
+      )
+    }
+    return () => { active = false }
+  }, [api, taskId, changes?.id])
   const singleFileView = new Set(files.map((file) => file.path)).size > 20
   const selectedFile = files.find((file) => file.id === selected)
   const allOpen = files.length > 0 && files.every((file) => openFiles.has(file.id))
@@ -176,7 +196,7 @@ function PanelContent({ api, taskId, changes, latest, busy, loading, onClose }: 
                 <span className="shrink-0 text-muted">{changeLabel[selectedFile.kind]}</span>
                 <code className="wrap-anywhere">{fileName(selectedFile)}</code>
               </div>
-              <FilePatch key={selectedFile.id} api={api} taskId={taskId} changesId={changes.id} fileId={selectedFile.id} />
+              <FilePatch key={selectedFile.id} patch={patches.get(selectedFile.id)} />
             </section>
           )}
         </div>
@@ -194,12 +214,10 @@ function PanelContent({ api, taskId, changes, latest, busy, loading, onClose }: 
                   <LineCounts additions={file.additions} deletions={file.deletions} />
                 </Collapsible.Trigger>
               </Button>
-              <Collapsible.Content className="overflow-hidden">
-                {openFiles.has(file.id) && (
-                  <div className="border-t border-line bg-surface">
-                    <FilePatch api={api} taskId={taskId} changesId={changes.id} fileId={file.id} />
-                  </div>
-                )}
+              <Collapsible.Content forceMount className="overflow-hidden">
+                <div className="border-t border-line bg-surface">
+                  <FilePatch patch={patches.get(file.id)} />
+                </div>
               </Collapsible.Content>
             </Collapsible.Root>
           ))}
