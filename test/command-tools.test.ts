@@ -6,7 +6,26 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 import { test } from "node:test"
 import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent"
-import { createCommandTools } from "../src/main/command-tools.ts"
+import { createCommandTools, sandboxPolicy } from "../src/main/command-tools.ts"
+
+test("the sandbox profile reads broadly but never writes outside its scratch directory", () => {
+  const profile = sandboxPolicy("/private/tmp/scratch")
+
+  // Reads are open by default; an allowlist of paths aborts the process on macOS releases that
+  // load something new, so the only read restriction is the credential deny list.
+  assert.match(profile, /^\(allow file-read\*\)$/m)
+  const denied = profile.split("\n").find((line) => line.startsWith("(deny file-read*"))
+  assert.ok(denied, "the credential deny list is missing")
+  for (const secret of [".ssh", ".aws", ".gnupg", ".netrc", ".codex", ".pi", "Library/Keychains"]) {
+    assert.match(denied, new RegExp(secret.replace(".", "\\.")))
+  }
+  assert.match(profile, /\(allow file-write\* \(subpath "\/private\/tmp\/scratch"\) \(literal "\/dev\/null"\)\)/)
+  assert.doesNotMatch(profile, /network-/)
+
+  // Everything else stays closed: the default is deny, and no write rule covers the workspace.
+  assert.match(profile, /^\(deny default\)$/m)
+  assert.doesNotMatch(profile, /\(allow file-write\* \(subpath "\/Users/)
+})
 
 test("shell and Git tools use a read-only project sandbox", { skip: process.platform !== "darwin" }, async (t) => {
   const workspace = await realpath(await mkdtemp(join(tmpdir(), "akoder-command-test-")))

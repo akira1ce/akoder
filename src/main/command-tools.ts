@@ -18,10 +18,13 @@ const bash = "/bin/bash"
 const systemBins = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
 const brewPrefixes = ["/opt/homebrew", "/usr/local"]
 const developerPaths = ["/Library/Developer/CommandLineTools", "/Applications/Xcode.app/Contents/Developer"]
-const systemReadPaths = [...systemBins, "/System/Library", "/usr/lib", "/usr/share"]
-const brewReadPaths = brewPrefixes.flatMap((prefix) => ["bin", "Cellar", "opt", "lib", "share"].map((dir) => join(prefix, dir)))
 const maxTimeout = 120
 const outputLimit = Buffer.from("\n[命令输出已截断]\n")
+
+/** Credential stores a generated command has no business reading. */
+const secretPaths = [
+  ".ssh", ".aws", ".gnupg", ".netrc", ".docker/config.json", ".codex", ".pi", "Library/Keychains",
+].map((path) => join(homedir(), path))
 const gitQueries = {
   status: ["status", "--short", "--branch", "--ignore-submodules=all"],
   diff: ["diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", "--"],
@@ -63,6 +66,35 @@ function gitBinary() {
   }
 }
 
+function scopesOf(paths: readonly string[]) {
+  return paths.map((path) => "(subpath " + JSON.stringify(path) + ")").join(" ")
+}
+
+/**
+ * Commands read everywhere except credential stores, write only to a throwaway directory, and
+ * get no network. An allowlist of readable paths cannot work here: macOS aborts a `(deny default)`
+ * process that cannot read its own root directory, and each release adds paths the loader needs.
+ */
+export function sandboxPolicy(scratch: string) {
+  return [
+    "(version 1)",
+    "(deny default)",
+    "(allow sysctl-read file-read-metadata)",
+    "(allow process-exec)",
+    "(allow process-fork)",
+    "(allow signal (target same-sandbox))",
+    "(allow process-info* (target same-sandbox))",
+    "(allow file-read*)",
+    `(deny file-read* ${scopesOf(secretPaths)})`,
+    `(allow file-write* (subpath ${JSON.stringify(scratch)}) (literal "/dev/null"))`,
+    '(allow file-read* file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty"))',
+    '(allow file-ioctl (literal "/dev/tty"))',
+    "(allow pseudo-tty)",
+    '(allow file-read* file-write* (regex #"^/dev/ttys[0-9]+$") (literal "/dev/ptmx"))',
+    "(deny file-link file-clone)",
+  ].join("\n")
+}
+
 function sandboxedOperations(workspace: string, git?: string): BashOperations {
   const local = createLocalBashOperations({ shellPath: bash })
   return {
@@ -73,22 +105,8 @@ function sandboxedOperations(workspace: string, git?: string): BashOperations {
       const temporary = await mkdtemp(join(tmpdir(), "akoder-command-"))
       try {
         const scratch = await realpath(temporary)
-        const node = git ? undefined : nodeBin()
-        const nodeReadPaths = node ? [node, join(dirname(node), "lib/node_modules")] : []
-        const readable = [workspace, scratch, ...systemReadPaths, ...developerPaths, ...brewReadPaths, ...nodeReadPaths]
-        const scopes = readable.map((path) => "(subpath " + JSON.stringify(path) + ")").join(" ")
-        const policy = [
-          "(version 1)",
-          "(deny default)",
-          "(allow sysctl-read file-read-metadata)",
-          "(allow signal (target same-sandbox))",
-          git ? `(allow process-exec (literal ${JSON.stringify(git)}))` : `(allow process-fork)\n(allow process-exec ${scopes})`,
-          `(allow file-read* ${scopes} (literal "/dev/null" "/dev/random" "/dev/urandom"))`,
-          '(allow file-write* (subpath ' + JSON.stringify(scratch) + ') (literal "/dev/null"))',
-          "(deny file-link file-clone)",
-          ...(git ? [] : ['(deny file-read* (regex #"/[.][gG][iI][tT](/|$)"))']),
-        ].join("\n")
-        // Git repository filters cannot run in a profile that only permits the Git executable.
+        const policy = sandboxPolicy(scratch)
+        const node = nodeBin()
         const args = git
           ? [git, "--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...gitQueries[command as keyof typeof gitQueries]]
           : [bash, "--noprofile", "--norc", "-c", command]
