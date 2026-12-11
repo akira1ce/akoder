@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import type { Theme } from "../shared/workbench.ts"
 
 export type { Theme }
@@ -18,6 +18,18 @@ export function applyTheme(theme: Theme) {
   } catch {
     // The selected theme still applies for this window.
   }
+}
+
+/** Follows the `dark` class on <html>, which the theme toggle and the boot script both set. */
+export function useDarkMode() {
+  const [dark, setDark] = useState(() => currentTheme() === "dark")
+  useEffect(() => {
+    const root = document.documentElement
+    const observer = new MutationObserver(() => setDark(root.classList.contains("dark")))
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] })
+    return () => observer.disconnect()
+  }, [])
+  return dark
 }
 
 export function useTheme() {

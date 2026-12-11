@@ -42,6 +42,8 @@ test("shell and Git tools use a read-only project sandbox", { skip: process.plat
   const blocked = await run("bash", { command: "printf changed > source.txt" })
   assert.equal(blocked.isError, true)
   assert.equal(await readFile(source, "utf8"), "original")
+  // A denial has to say what to do instead of looking like a broken command.
+  assert.match(JSON.stringify(blocked.content), /工作区对命令是只读的/)
   const result = await run("bash", { command: 'cat source.txt && printf temp > "$TMPDIR/result" && cat "$TMPDIR/result"' })
   await promisify(execFile)("/usr/bin/git", ["init", "-q"], { cwd: workspace })
   const status = await run("git", { operation: "status" })

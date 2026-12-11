@@ -4,6 +4,7 @@ import { memo, useEffect, useRef, useState } from "react"
 import type { ChangedFile, TurnChanges, WorkbenchApi } from "../../../shared/workbench.ts"
 import { Button } from "../../components/button.tsx"
 import { errorText } from "../../error-text.ts"
+import { PatchView } from "./patch-view.tsx"
 import { TurnCommitDialog } from "./turn-commit-dialog.tsx"
 
 const changeLabel = {
@@ -78,23 +79,15 @@ function fileName(file: ChangedFile) {
 
 type FilePatchData = { text: string } | { error: string }
 
-const FilePatch = memo(function FilePatch({ patch }: { patch: FilePatchData | undefined }) {
+const FilePatch = memo(function FilePatch({ patch, path, enabled }: {
+  patch: FilePatchData | undefined; path: string; enabled?: boolean
+}) {
   if (!patch) return <p role="status" className="p-3 text-sm text-muted">正在读取变更…</p>
   if ("error" in patch) return <p role="alert" className="p-3 text-sm text-danger">{patch.error}</p>
-  const lines = patch.text.split(/\r?\n/).slice(2)
-  if (!lines.some((line) => line.startsWith("@@"))) return <p className="p-3 text-sm text-muted">无文本差异</p>
-  return (
-    <pre tabIndex={0} aria-label="文件差异" className="min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-5 focus-visible:-outline-offset-2">
-      {lines.map((line, index) => {
-        if (line.startsWith("@@")) return index > 0 ? <span key={index} aria-hidden="true" className="block h-2" /> : null
-        const marker = line[0]
-        if (marker !== " " && marker !== "+" && marker !== "-") return null
-        const Line = marker === "+" ? "ins" : marker === "-" ? "del" : "span"
-        const color = marker === "+" ? "bg-positive/10 text-positive" : marker === "-" ? "bg-danger-soft text-danger" : ""
-        return <Line key={index} className={`block w-max min-w-full px-3 no-underline ${color}`}>{line.slice(1) || " "}</Line>
-      })}
-    </pre>
-  )
+  if (!patch.text.split(/\r?\n/).slice(2).some((line) => line.startsWith("@@"))) {
+    return <p className="p-3 text-sm text-muted">无文本差异</p>
+  }
+  return <PatchView patch={patch.text} path={path} enabled={enabled} className="min-h-0 flex-1" />
 })
 
 interface PanelContentProps {
@@ -196,7 +189,7 @@ function PanelContent({ api, taskId, changes, latest, busy, loading, onClose }: 
                 <span className="shrink-0 text-muted">{changeLabel[selectedFile.kind]}</span>
                 <code className="wrap-anywhere">{fileName(selectedFile)}</code>
               </div>
-              <FilePatch key={selectedFile.id} patch={patches.get(selectedFile.id)} />
+              <FilePatch key={selectedFile.id} patch={patches.get(selectedFile.id)} path={selectedFile.path} />
             </section>
           )}
         </div>
@@ -216,7 +209,7 @@ function PanelContent({ api, taskId, changes, latest, busy, loading, onClose }: 
               </Button>
               <Collapsible.Content forceMount className="overflow-hidden">
                 <div className="border-t border-line bg-surface">
-                  <FilePatch patch={patches.get(file.id)} />
+                  <FilePatch patch={patches.get(file.id)} path={file.path} enabled={openFiles.has(file.id)} />
                 </div>
               </Collapsible.Content>
             </Collapsible.Root>

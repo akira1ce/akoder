@@ -8,6 +8,7 @@ import { groupToolCalls } from "../conversation.ts";
 import { useWorkbench, workbenchActions } from "../store.ts";
 import type { ConversationRow } from "../types.ts";
 import { MarkdownMessage } from "./markdown-message.tsx";
+import { PatchView } from "./patch-view.tsx";
 import { ToolCallGroup } from "./tool-call-group.tsx";
 import { TurnChangesRow } from "./turn-changes.tsx";
 
@@ -23,6 +24,22 @@ function ApprovalCard({
 }: TaskConversationProps & { approval: Approval }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Approval blocks the turn, so the decision belongs on the keyboard too.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (pending || event.defaultPrevented) return
+      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        void decide(true);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        void decide(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pending]);
 
   async function decide(approved: boolean) {
     if (pending) return;
@@ -51,13 +68,7 @@ function ApprovalCard({
           </code>
         </div>
       </div>
-      <pre
-        tabIndex={0}
-        aria-label="补丁预览"
-        className="max-h-72 overflow-auto overscroll-contain bg-surface px-4 py-3 font-mono text-[12px] leading-5 whitespace-pre focus-visible:-outline-offset-3"
-      >
-        {approval.patch}
-      </pre>
+      <PatchView patch={approval.patch} path={approval.path} className="max-h-72 overscroll-contain bg-surface text-[12px]" />
       {error && (
         <p role="alert" className="px-4 pt-2 text-sm text-danger wrap-anywhere">
           {error}
@@ -67,19 +78,23 @@ function ApprovalCard({
         <Button
           variant="outline"
           disabled={pending}
+          title="拒绝修改（Esc）"
           onClick={() => {
             void decide(false);
           }}
         >
           拒绝修改
+          <kbd className="text-xs font-normal text-muted">Esc</kbd>
         </Button>
         <Button
           disabled={pending}
+          title="允许改动（⌘/Ctrl + Enter）"
           onClick={() => {
             void decide(true);
           }}
         >
           允许改动
+          <kbd className="text-xs font-normal opacity-70">⌘⏎</kbd>
         </Button>
       </div>
     </section>

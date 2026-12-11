@@ -1,6 +1,7 @@
 import * as Collapsible from "@animate-ui/react/primitives/radix-ui/collapsible"
 import { ChevronRight } from "lucide-react"
 import type { ReactNode } from "react"
+import { CopyButton } from "../../components/copy-button.tsx"
 import { toolName, toolStatus } from "../constant.ts"
 import type { ToolActivity, ToolGroup } from "../types.ts"
 
@@ -23,9 +24,18 @@ function ToolDisclosure({ item, active, className = "min-w-0", label, children }
         </Collapsible.Trigger>
         <Collapsible.Content className="overflow-hidden">
           {children ?? (
-            <pre tabIndex={0} className="max-h-44 overflow-auto border-t border-line bg-surface py-2.5 pr-3 pl-8.5 text-xs leading-6 whitespace-pre-wrap wrap-anywhere focus-visible:-outline-offset-2">
-              {item.text || (active && item.status === "running" ? "正在执行工具…" : "无工具输出")}
-            </pre>
+            <div className="group/output relative border-t border-line bg-surface">
+              {item.text && (
+                <CopyButton
+                  text={item.text}
+                  label="复制工具输出"
+                  className="absolute top-1.5 right-1.5 z-10 bg-surface text-muted [@media(hover:hover)]:opacity-0 group-hover/output:opacity-100 group-focus-within/output:opacity-100"
+                />
+              )}
+              <pre tabIndex={0} className="max-h-44 overflow-auto py-2.5 pr-10 pl-8.5 text-xs leading-6 whitespace-pre-wrap wrap-anywhere focus-visible:-outline-offset-2">
+                {item.text || (active && item.status === "running" ? "正在执行工具…" : "无工具输出")}
+              </pre>
+            </div>
           )}
         </Collapsible.Content>
       </li>
