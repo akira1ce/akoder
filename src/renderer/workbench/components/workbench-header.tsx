@@ -7,7 +7,7 @@ export function WorkbenchHeader({ task, children }: { task: TaskSummary | undefi
   const status = task && taskStatus[task.status]
 
   return (
-    <header className="sticky top-0 z-10 flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas px-4 py-2 sm:px-6">
+    <header className="sticky top-0 z-10 flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas px-4 py-2 [-webkit-app-region:drag] sm:px-6">
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-2.5">
           {status && (
@@ -24,7 +24,7 @@ export function WorkbenchHeader({ task, children }: { task: TaskSummary | undefi
           </div>
         )}
       </div>
-      {children}
+      {children && <div className="flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">{children}</div>}
     </header>
   )
 }

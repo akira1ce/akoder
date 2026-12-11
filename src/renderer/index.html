@@ -4,6 +4,31 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Akoder</title>
+    <style>
+      html {
+        background: #ffffff;
+      }
+      html.dark {
+        background: #1b1b1f;
+      }
+    </style>
+    <script>
+      (() => {
+        const root = document.documentElement
+        if (/Macintosh|Mac OS X/.test(navigator.userAgent)) root.classList.add("is-macos")
+        let theme
+        try {
+          theme = localStorage.getItem("akoder:theme")
+        } catch {
+          theme = null
+        }
+        if (theme !== "light" && theme !== "dark") {
+          theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+        }
+        if (theme === "dark") root.classList.add("dark")
+        root.style.colorScheme = theme
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

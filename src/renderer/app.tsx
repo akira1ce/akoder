@@ -6,6 +6,7 @@ import { errorText } from "./error-text.ts"
 import { SettingsLayout } from "./settings/layout.tsx"
 import { ProviderSettingsPage } from "./settings/providers-page.tsx"
 import { setProviders } from "./settings/store.ts"
+import { currentTheme } from "./theme.ts"
 import { WorkbenchPage } from "./workbench/page.tsx"
 import { workbenchActions } from "./workbench/store.ts"
 
@@ -41,6 +42,10 @@ export function App({ api }: { api?: WorkbenchApi }) {
       unsubscribe?.()
     }
   }, [api, attempt])
+
+  useEffect(() => {
+    void api?.setTheme(currentTheme()).catch(() => {})
+  }, [api])
 
   if (!api || startup.kind !== "ready") {
     return (

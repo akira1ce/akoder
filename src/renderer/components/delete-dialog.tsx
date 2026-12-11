@@ -52,7 +52,7 @@ export function DeleteDialog({ label, onDelete, ref }: DeleteDialogProps) {
   return (
     <AlertDialog.Root open={target !== null} onOpenChange={(next) => { if (!next && !deleting) close() }}>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-20 bg-ink/30" />
+        <AlertDialog.Overlay className="fixed inset-0 z-20 bg-overlay" />
         <AlertDialog.Content
           aria-modal="true"
           className="fixed inset-0 z-30 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[420px] overflow-y-auto rounded-xl border border-line bg-canvas p-5 shadow-xl sm:p-6"

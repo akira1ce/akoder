@@ -16,7 +16,7 @@ const buttonVariants = cva(
       type: {
         primary: "[--button-color:var(--color-accent)]",
         success: "[--button-color:var(--color-positive)]",
-        error: "[--button-color:var(--color-danger)]",
+        error: "[--button-color:var(--color-danger-strong)]",
         info: "[--button-color:var(--color-info)]",
         warning: "[--button-color:var(--color-warning)]",
       },
@@ -30,7 +30,7 @@ const buttonVariants = cva(
       },
     },
     compoundVariants: [
-      { variant: "default", type: "primary", class: "not-disabled:hover:bg-accent-hover" },
+      { variant: "default", type: "primary", class: "text-(--color-accent-contrast) not-disabled:hover:bg-accent-hover" },
       { variant: "outline", type: "primary", class: "text-ink not-disabled:hover:bg-surface" },
       { variant: "ghost", type: "primary", class: "text-ink not-disabled:hover:bg-accent-soft" },
     ],

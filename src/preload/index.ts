@@ -21,6 +21,7 @@ const workbench: WorkbenchApi = {
   replyToApproval: (id, approvalId, approved) => ipcRenderer.invoke("workbench:replyToApproval", id, approvalId, approved),
   saveProvider: (provider) => ipcRenderer.invoke("workbench:saveProvider", provider),
   deleteProvider: (id) => ipcRenderer.invoke("workbench:deleteProvider", id),
+  setTheme: (theme) => ipcRenderer.invoke("workbench:setTheme", theme),
   onTaskUpdate: (listener) => {
     const receive = (_event: IpcRendererEvent, task: TaskUpdate) => listener(task)
     ipcRenderer.on("workbench:taskUpdate", receive)

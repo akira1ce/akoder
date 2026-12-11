@@ -140,12 +140,12 @@ function PanelContent({ api, taskId, changes, latest, busy, loading, onClose }: 
 
   return (
     <>
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-line px-3 py-2">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 [-webkit-app-region:drag]">
         <div className="flex items-center gap-2.5">
           <h2 id="workbench-diff-title" className="text-sm font-semibold">{latest ? "最后一轮变更" : "历史变更"}</h2>
           <TurnLineCounts files={files} />
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center gap-1 [-webkit-app-region:no-drag]">
           {files.length > 0 && !singleFileView && (
             <Button variant="ghost" size="sm" icon={<ListChevronsUpDown />} title={allOpen ? "收起全部" : "展开全部"}
               aria-label={allOpen ? "收起全部" : "展开全部"} onClick={toggleAll} />

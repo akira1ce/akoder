@@ -21,7 +21,7 @@ export function TurnCommitDialog({ disabled, ...props }: CommitProps & { disable
         <Dialog.Trigger aria-label="提交本轮变更" title="提交" />
       </Button>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-20 bg-ink/30" />
+        <Dialog.Overlay className="fixed inset-0 z-20 bg-overlay" />
         <Dialog.Content className="fixed inset-0 z-30 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-line bg-canvas p-5 shadow-xl sm:p-6">
           <Dialog.Title className="text-base font-semibold">提交本轮变更</Dialog.Title>
           <Dialog.Description className="mt-1.5 text-sm text-muted">核对本轮文件并创建本地提交。</Dialog.Description>

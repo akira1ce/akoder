@@ -107,7 +107,7 @@ export function ProviderEditor({ api, ref }: ProviderEditorProps) {
   return (
     <Dialog.Root open={selection !== null} onOpenChange={(next) => { if (!next && !saving) close() }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-20 bg-ink/30" />
+        <Dialog.Overlay className="fixed inset-0 z-20 bg-overlay" />
         <Dialog.Content
           aria-modal="true"
           className="fixed inset-0 z-30 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-xl border border-line bg-canvas p-4 shadow-xl sm:p-6"

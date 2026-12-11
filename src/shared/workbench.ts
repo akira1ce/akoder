@@ -42,6 +42,8 @@ export type Activity =
 
 export type TurnChanges = Extract<Activity, { role: "changes" }>
 
+export type Theme = "light" | "dark"
+
 export interface TurnCommitPreview {
   branch: string
   files: string[]
@@ -100,5 +102,6 @@ export interface WorkbenchApi {
   replyToApproval(taskId: string, approvalId: string, approved: boolean): Promise<void>
   saveProvider(provider: SaveProviderInput): Promise<ProviderView>
   deleteProvider(providerId: string): Promise<void>
+  setTheme(theme: Theme): Promise<void>
   onTaskUpdate(listener: (task: TaskUpdate) => void): () => void
 }

@@ -1,11 +1,14 @@
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell } from "electron"
 import { Settings } from "./settings.ts"
+
+const background = { light: "#ffffff", dark: "#1b1b1f" } as const
 
 let window: BrowserWindow | undefined
 
 function openWindow() {
+  const dark = nativeTheme.shouldUseDarkColors
   const desktop = new BrowserWindow({
     title: "Akoder",
     width: 1240,
@@ -13,7 +16,11 @@ function openWindow() {
     minWidth: 700,
     minHeight: 520,
     show: false,
-    backgroundColor: "#f8f9fc",
+    backgroundColor: dark ? background.dark : background.light,
+    ...(process.platform === "darwin" && {
+      titleBarStyle: "hiddenInset" as const,
+      trafficLightPosition: { x: 16, y: 14 },
+    }),
     webPreferences: {
       preload: fileURLToPath(new URL("../preload/index.cjs", import.meta.url)),
       contextIsolation: true,
@@ -60,6 +67,8 @@ async function start() {
     import("./tasks.ts"),
   ])
   const settings = await Settings.open(storage)
+  const savedTheme = settings.current.theme
+  if (savedTheme === "light" || savedTheme === "dark") nativeTheme.themeSource = savedTheme
   const providers = await Providers.open(settings, safeStorage)
   const tasks = await Tasks.open(storage, providers, (task) => {
     const contents = window?.webContents
@@ -100,6 +109,12 @@ async function start() {
 
   handle("saveProvider", (value) => providers.save(value))
   handle("deleteProvider", (id) => providers.delete(text(id)))
+  handle("setTheme", async (value) => {
+    if (value !== "light" && value !== "dark") throw new Error("无效的主题")
+    nativeTheme.themeSource = value
+    window?.setBackgroundColor(background[value])
+    await settings.update((current) => ({ ...current, theme: value }))
+  })
 
   app.once("before-quit", (event) => {
     event.preventDefault()

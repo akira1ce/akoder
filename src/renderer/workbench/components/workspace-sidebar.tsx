@@ -5,6 +5,7 @@ import { Link } from "react-router"
 import type { TaskSummary } from "../../../shared/workbench.ts"
 import { Button } from "../../components/button.tsx"
 import { DeleteDialog, type DeleteDialogHandle } from "../../components/delete-dialog.tsx"
+import { ThemeToggle } from "../../components/theme-toggle.tsx"
 import { taskStatus } from "../constant.ts"
 import { useWorkbench } from "../store.ts"
 
@@ -58,7 +59,7 @@ export function WorkspaceSidebar({
   }))
 
   return (
-    <aside className="flex min-h-0 min-w-0 flex-col bg-sidebar px-3 pt-2 ">
+    <aside className="flex min-h-0 min-w-0 flex-col bg-sidebar px-3 pt-[calc(var(--titlebar-height)+0.5rem)]">
       <div className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-stretch sm:gap-2">
         <div className="flex h-8 items-center gap-2 px-2">
           <Terminal size={17} className="shrink-0 text-muted" />
@@ -154,10 +155,11 @@ export function WorkspaceSidebar({
           })}
         </ul>
       </nav>
-      <div className="mt-auto shrink-0 border-t border-line py-2">
+      <div className="mt-auto shrink-0 space-y-0.5 border-t border-line py-2">
         <Button asChild variant="ghost" size="sm" icon={<Settings className="text-muted" />} className="w-full justify-start font-medium">
           <Link to="/settings">设置</Link>
         </Button>
+        <ThemeToggle />
       </div>
       <DeleteDialog label="删除会话" ref={deleteDialogRef} onDelete={deleteTask} />
     </aside>
