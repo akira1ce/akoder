@@ -105,6 +105,9 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
           await api.deleteTask(id)
           workbenchActions.removeTask(id)
         }}
+        renameTask={async (id, title) => {
+          workbenchActions.receiveTask(await api.renameTask(id, title))
+        }}
       />
       <div className="flex min-h-0 min-w-0">
         <main

@@ -5,6 +5,7 @@ import { Link } from "react-router"
 import type { TaskSummary } from "../../../shared/workbench.ts"
 import { Button } from "../../components/button.tsx"
 import { DeleteDialog, type DeleteDialogHandle } from "../../components/delete-dialog.tsx"
+import { errorText } from "../../error-text.ts"
 import { ThemeToggle } from "../../components/theme-toggle.tsx"
 import { taskStatus } from "../constant.ts"
 import { useWorkbench } from "../store.ts"
@@ -22,15 +23,19 @@ interface SidebarProps {
   selectTask(id: string): void
   createTask(workspacePath: string): void
   deleteTask(id: string): Promise<void>
+  renameTask(id: string, title: string): Promise<void>
   ref: Ref<WorkspaceSidebarHandle>
 }
 
 export function WorkspaceSidebar({
-  taskId, workspacePath, canCreate, addingWorkspace, addWorkspace, selectTask, createTask, deleteTask, ref,
+  taskId, workspacePath, canCreate, addingWorkspace, addWorkspace, selectTask, createTask, deleteTask, renameTask, ref,
 }: SidebarProps) {
   const workspaces = useWorkbench((state) => state.workspaces)
   const tasks = useWorkbench((state) => state.tasks)
   const [collapsed, setCollapsed] = useState(() => new Set<string>())
+  const [editing, setEditing] = useState<{ id: string; value: string } | null>(null)
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const renaming = useRef(false)
   const rows = useRef(new Map<string, HTMLLIElement>())
   const deleteDialogRef = useRef<DeleteDialogHandle>(null)
   const sessions = new Map<string, TaskSummary[]>()
@@ -49,6 +54,27 @@ export function WorkspaceSidebar({
       else next.add(path)
       return next
     })
+  }
+
+  function beginRename(session: TaskSummary) {
+    setRenameError(null)
+    setEditing({ id: session.id, value: session.title })
+  }
+
+  async function commitRename() {
+    const draft = editing
+    if (!draft || renaming.current) return
+    renaming.current = true
+    setEditing(null)
+    try {
+      const title = draft.value.replace(/\s+/g, " ").trim()
+      // An empty name is not an error, it just keeps the old one.
+      if (title && title !== tasks.find((task) => task.id === draft.id)?.title) await renameTask(draft.id, title)
+    } catch (cause) {
+      setRenameError(errorText(cause, "无法重命名会话。"))
+    } finally {
+      renaming.current = false
+    }
   }
 
   useImperativeHandle(ref, () => ({
@@ -70,6 +96,7 @@ export function WorkspaceSidebar({
         </Button>
       </div>
       <nav aria-label="工作区和会话" className="mt-1 -mx-1 max-h-52 min-h-0 overflow-y-auto px-1 pb-2 sm:mt-5 sm:max-h-none sm:pb-4">
+        {renameError && <p role="alert" className="px-2 py-1 text-xs text-danger wrap-anywhere">{renameError}</p>}
         <ul className="space-y-1 py-0.5">
           {workspaces.map((item) => {
             const group = sessions.get(item.path)
@@ -111,13 +138,39 @@ export function WorkspaceSidebar({
                             key={session.id}
                             className={`group/session flex min-w-0 items-center gap-0.5 rounded-lg ${session.id === taskId ? "bg-accent-soft" : "hover:bg-accent-soft/65"}`}
                           >
+                            {editing?.id === session.id ? (
+                              <input
+                                autoFocus
+                                aria-label="会话名称"
+                                className="mx-0.5 min-w-0 flex-1 rounded-md border border-focus bg-canvas px-2 py-1 text-[13px] outline-none"
+                                value={editing.value}
+                                onChange={(event) => setEditing({ id: session.id, value: event.target.value })}
+                                onFocus={(event) => event.currentTarget.select()}
+                                onBlur={() => { void commitRename() }}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter") {
+                                    event.preventDefault()
+                                    void commitRename()
+                                  } else if (event.key === "Escape") {
+                                    event.preventDefault()
+                                    setEditing(null)
+                                  }
+                                }}
+                              />
+                            ) : (
                             <Button
                               variant="ghost"
                               size="sm"
                               icon={<MessageSquare className="size-[13px] text-muted" />}
                               aria-current={session.id === taskId ? "page" : undefined}
-                              title={session.title}
+                              title={`${session.title}（双击或 F2 重命名）`}
                               onClick={() => selectTask(session.id)}
+                              onDoubleClick={() => beginRename(session)}
+                              onKeyDown={(event) => {
+                                if (event.key !== "F2") return
+                                event.preventDefault()
+                                beginRename(session)
+                              }}
                               className="min-w-0 flex-1 justify-start text-left text-[13px] font-normal not-disabled:hover:bg-transparent focus-visible:-outline-offset-2"
                             >
                               <span className="truncate">{session.title}</span>
@@ -128,6 +181,7 @@ export function WorkspaceSidebar({
                                 </span>
                               )}
                             </Button>
+                            )}
                             <Button
                               variant="ghost"
                               type="error"

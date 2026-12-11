@@ -90,6 +90,10 @@ async function start() {
     return tasks.create(workspace)
   })
   handle("deleteTask", (id) => tasks.delete(text(id)))
+  handle("renameTask", (id, title) => {
+    if (typeof title !== "string") throw new Error("无效的会话名称")
+    return tasks.rename(text(id), title)
+  })
   handle("getTask", (id) => tasks.get(text(id)))
   handle("getTaskHistory", (id, before) => tasks.getHistory(text(id), text(before)))
   handle("getChangeDiff", (id, changesId, fileId) => tasks.getChangeDiff(text(id), text(changesId), text(fileId)))

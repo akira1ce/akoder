@@ -90,6 +90,7 @@ export interface WorkbenchApi {
   addWorkspace(): Promise<Workspace | null>
   createTask(workspace: string): Promise<TaskUpdate>
   deleteTask(taskId: string): Promise<void>
+  renameTask(taskId: string, title: string): Promise<TaskUpdate>
   getTask(taskId: string): Promise<TaskView>
   getTaskHistory(taskId: string, before: string): Promise<HistoryPage>
   getChangeDiff(taskId: string, changesId: string, fileId: string): Promise<string>

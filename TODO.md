@@ -16,7 +16,7 @@
 | M0 | 打包分发 | 已实现，待真机验收 |
 | M0 | Codex 客户端身份 | 已实现，待中转实测 |
 | M1 | 完成后通知 | 待设计 |
-| M1 | 会话改名 | 待设计 |
+| M1 | 会话改名 | 已实现，待真机验收 |
 | M1 | 工作区移除 | 待设计 |
 | M1 | AGENTS.md / 系统提示 | 待设计 |
 | M2 | 运行中引导（插话） | 待设计 |
@@ -67,10 +67,12 @@
 - **改动点**：`src/main/index.ts`（`Notification`，`app.setAppUserModelId`）；`src/main/tasks.ts` 状态跃迁处（`run` 结束、`enterPendingApproval`）回调；`src/shared/workbench.ts` 视需要加设置项；点击回调走新增 IPC → 渲染进程 `workbenchActions.select`。
 - **验收**：开启两个会话并行跑，切到别的 app，先结束的那个弹通知，点击后窗口前置且选中该会话；窗口在前台时不打扰。
 
-### [ ] T4 会话改名
-- **目标**：侧栏会话可双击/F2 重命名，空标题回落到首条 prompt。改名后刷新仍保留。
-- **改动点**：`src/main/tasks.ts`（`renameTask`、`saveRecord` 已有 title 字段，另调 `session.setSessionName`）；`src/main/index.ts` + `src/preload/index.ts` + `src/shared/workbench.ts` 加 IPC；`src/renderer/workbench/components/workspace-sidebar.tsx` 行内编辑（Enter 保存 / Esc 取消 / 失焦保存）。
-- **验收**：改名后切换会话、重启应用都保持；空白标题被拒绝并恢复原名；键盘可完整操作。
+### [~] T4 会话改名
+- **实现**
+  - `src/main/tasks.ts`：新增 `Tasks.rename()`（空白拒绝、超 80 字拒绝、压缩连续空白；写盘失败回滚）；`saveRecord` 现在把 `title` 一起写进 `task.json`；`Tasks.open` 读回；新会话首次创建时把名字同步给 Pi（`session.setSessionName`），改名时若有会话也同步。
+  - IPC：`workbench:renameTask` → preload → `WorkbenchApi.renameTask` → `page.tsx` 里 `receiveTask`。
+  - `workspace-sidebar.tsx`：双击或 `F2` 进入行内编辑，`Enter` 保存、`Esc` 取消、失焦保存；空名不算错误，直接保留原名；失败时在列表上方显示一条 `role="alert"`。
+- **验收**：双击改名 → 切走再切回、重启 `yarn dev` 后仍在；首条 prompt 不会覆盖改过的名字；`Esc` 不保存；清空后失焦保留原名。
 
 ### [ ] T5 工作区移除
 - **目标**：能从侧栏移除工作区（只取消登记，不删磁盘文件）。

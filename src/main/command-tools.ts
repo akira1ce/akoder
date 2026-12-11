@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from "node:fs"
 import { mkdtemp, realpath, rm } from "node:fs/promises"
 import { homedir, tmpdir } from "node:os"
-import { delimiter, dirname, isAbsolute, join, relative, sep } from "node:path"
+import { delimiter, dirname, isAbsolute, join, relative } from "node:path"
 import {
   createBashToolDefinition,
   createLocalBashOperations,
@@ -12,12 +12,12 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent"
 import { Type } from "typebox"
+import { gitBinary } from "./git-binary.ts"
 
 const sandbox = "/usr/bin/sandbox-exec"
 const bash = "/bin/bash"
 const systemBins = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
 const brewPrefixes = ["/opt/homebrew", "/usr/local"]
-const developerPaths = ["/Library/Developer/CommandLineTools", "/Applications/Xcode.app/Contents/Developer"]
 const maxTimeout = 120
 const outputLimit = Buffer.from("\n[命令输出已截断]\n")
 
@@ -54,18 +54,6 @@ function nodeBin() {
   }
 }
 
-function gitBinary() {
-  const paths = [...developerPaths.map((path) => join(path, "usr/bin/git")), ...brewPrefixes.map((path) => join(path, "bin/git"))]
-  for (const path of paths) {
-    try {
-      const git = realpathSync(path)
-      if (git === path || brewPrefixes.some((prefix) => git.startsWith(join(prefix, "Cellar/git") + sep))) return git
-    } catch {
-      // /usr/bin/git is an Xcode shim and needs to start another executable.
-    }
-  }
-}
-
 function scopesOf(paths: readonly string[]) {
   return paths.map((path) => "(subpath " + JSON.stringify(path) + ")").join(" ")
 }
@@ -75,6 +63,20 @@ function scopesOf(paths: readonly string[]) {
  * get no network. An allowlist of readable paths cannot work here: macOS aborts a `(deny default)`
  * process that cannot read its own root directory, and each release adds paths the loader needs.
  */
+/** A sandbox denial reads like a broken command; say what it means and what to do instead. */
+function explainReadOnlyDenial<T extends { content: readonly unknown[]; isError?: boolean }>(result: T): T {
+  if (!result.isError) return result
+  const text = result.content
+    .map((block) => (block as { type?: string; text?: string }).type === "text" ? (block as { text?: string }).text ?? "" : "")
+    .join("\n")
+  if (!/Operation not permitted/.test(text)) return result
+  const hint = "\n\n[工作区对命令是只读的：写文件请用 write/edit/delete/move 工具，提交改动请让用户在「变更」面板里操作。]"
+  return {
+    ...result,
+    content: [...result.content, { type: "text", text: hint }],
+  }
+}
+
 export function sandboxPolicy(scratch: string) {
   return [
     "(version 1)",
@@ -95,20 +97,28 @@ export function sandboxPolicy(scratch: string) {
   ].join("\n")
 }
 
-function sandboxedOperations(workspace: string, git?: string): BashOperations {
+interface SandboxOptions {
+  /** Resolved Git binary; it goes first on PATH so `git` is not the Xcode shim. */
+  gitPath?: string
+  /** Restrict `command` to the supported Git queries and run Git directly instead of a shell. */
+  gitQuery?: boolean
+}
+
+function sandboxedOperations(workspace: string, { gitPath, gitQuery }: SandboxOptions = {}): BashOperations {
   const local = createLocalBashOperations({ shellPath: bash })
   return {
     async exec(command, _cwd, { onData, signal, timeout }) {
       signal?.throwIfAborted()
-      if (git && !Object.hasOwn(gitQueries, command)) throw new Error("不支持的 Git 查询。")
+      if (gitQuery && !Object.hasOwn(gitQueries, command)) throw new Error("不支持的 Git 查询。")
+      if (gitQuery && !gitPath) throw new Error("未找到可用于隔离执行的 Git。")
       if (await realpath(workspace) !== workspace) throw new Error("工作目录的位置已变化。")
       const temporary = await mkdtemp(join(tmpdir(), "akoder-command-"))
       try {
         const scratch = await realpath(temporary)
         const policy = sandboxPolicy(scratch)
         const node = nodeBin()
-        const args = git
-          ? [git, "--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...gitQueries[command as keyof typeof gitQueries]]
+        const args = gitQuery
+          ? [gitPath!, "--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...gitQueries[command as keyof typeof gitQueries]]
           : [bash, "--noprofile", "--norc", "-c", command]
         const invocation = [sandbox, "-p", policy, ...args].map(quote).join(" ")
         const decoder = new TextDecoder()
@@ -140,7 +150,12 @@ function sandboxedOperations(workspace: string, git?: string): BashOperations {
             signal,
             timeout: Math.min(timeout ?? maxTimeout, maxTimeout),
             env: {
-              PATH: [...(node ? [node] : []), ...systemBins, ...brewPrefixes.map((path) => join(path, "bin"))].join(delimiter),
+              PATH: [
+                ...(node ? [node] : []),
+                ...(gitPath ? [dirname(gitPath)] : []),
+                ...systemBins,
+                ...brewPrefixes.map((path) => join(path, "bin")),
+              ].join(delimiter),
               HOME: scratch,
               TMPDIR: scratch,
               XDG_CACHE_HOME: scratch,
@@ -164,18 +179,25 @@ function sandboxedOperations(workspace: string, git?: string): BashOperations {
 
 export function createCommandTools(workspace: string): ToolDefinition[] {
   if (process.platform !== "darwin" || !existsSync(sandbox)) return []
-  const shell = createBashToolDefinition(workspace, {
-    operations: sandboxedOperations(workspace), exposeSessionEnvironment: false,
-  })
   const gitPath = gitBinary()
+  const shell = createBashToolDefinition(workspace, {
+    operations: sandboxedOperations(workspace, { gitPath }), exposeSessionEnvironment: false,
+  })
   const git = gitPath && createBashToolDefinition(workspace, {
-    operations: sandboxedOperations(workspace, gitPath), exposeSessionEnvironment: false,
+    operations: sandboxedOperations(workspace, { gitPath, gitQuery: true }), exposeSessionEnvironment: false,
   })
   return [
     defineTool({
       ...shell,
-      description: `Run a command for up to ${maxTimeout} seconds with read-only access to the project, no network, and a writable temporary directory in TMPDIR. Configure generated output to use TMPDIR.`,
-      promptGuidelines: ["Use bash to run checks, tests, or builds in the read-only workspace. Write generated output to TMPDIR."],
+      description: `Run a command for up to ${maxTimeout} seconds with read-only access to the project, no network, and a writable temporary directory in TMPDIR. Configure generated output to use TMPDIR. The workspace is read-only here, so commands cannot change files or the Git repository: use write/edit/delete/move to change files, and let the user commit from the Changes panel.`,
+      promptGuidelines: [
+        "Use bash to run checks, tests, or builds in the read-only workspace. Write generated output to TMPDIR.",
+        "Do not run Git commands that modify the repository (add, commit, checkout, reset, stash, branch): the workspace is read-only. Tell the user to commit from the Changes panel instead.",
+      ],
+      async execute(id, args, signal, onUpdate, context) {
+        const result = await shell.execute(id, args, signal, onUpdate, context)
+        return explainReadOnlyDenial(result)
+      },
     }),
     defineTool({
       name: "git",

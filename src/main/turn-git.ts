@@ -5,9 +5,12 @@ import { tmpdir } from "node:os"
 import { isAbsolute, join, relative, sep } from "node:path"
 import { promisify } from "node:util"
 import type { TurnCommitPreview } from "../shared/workbench.ts"
+import { gitBinary } from "./git-binary.ts"
 import { formatFileCommit, type StoredFileChange } from "./turn-changes.ts"
 
 const exec = promisify(execFile)
+/** Skip the `/usr/bin/git` stub, which starts another executable and prints DVT noise on stderr. */
+const gitExecutable = gitBinary() ?? "git"
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
 const gitEnvironment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")))
 
@@ -19,7 +22,7 @@ export interface TurnCommitReceipt {
 
 async function git(root: string, args: string[], environment: NodeJS.ProcessEnv = {}) {
   try {
-    const { stdout } = await exec("git", ["--no-pager", "--literal-pathspecs", "-c", "core.fsmonitor=false", ...args], {
+    const { stdout } = await exec(gitExecutable, ["--no-pager", "--literal-pathspecs", "-c", "core.fsmonitor=false", ...args], {
       cwd: root, encoding: "buffer", maxBuffer: 16 * 1024 * 1024, timeout: 90_000,
       env: { ...gitEnvironment, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", ...environment },
     })

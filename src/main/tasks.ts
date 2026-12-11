@@ -179,6 +179,13 @@ function promptTitle(content: Extract<Message, { role: "user" }>["content"]) {
   return textOf(content).replace(/\s+/g, " ").slice(0, 64)
 }
 
+function sessionTitle(value: string) {
+  const title = value.replace(/\s+/g, " ").trim()
+  if (!title) throw new Error("会话名称不能为空")
+  if (title.length > 80) throw new Error("会话名称不能超过 80 个字符")
+  return title
+}
+
 function estimateHistory(history: SessionManager) {
   return history.buildSessionContext().messages.reduce((total, message) => total + estimateTokens(message), 0)
 }
@@ -242,11 +249,11 @@ export class Tasks {
       if (!taskIdPattern.test(entry.name)) continue
       const file = join(path, "task.json")
       try {
-        const { workspace, createdAt, model } = JSON.parse(await readFile(file, "utf8"))
+        const { workspace, createdAt, model, title } = JSON.parse(await readFile(file, "utf8"))
         if (typeof workspace !== "string" || !isAbsolute(workspace) || !Number.isFinite(createdAt)) {
           throw new Error("无效的任务记录")
         }
-        tasks.add(entry.name, workspace, createdAt, model == null ? null : parseModelRef(model))
+        tasks.add(entry.name, workspace, createdAt, model == null ? null : parseModelRef(model), typeof title === "string" ? title : undefined)
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn("无法打开任务记录", entry.name)
       }
@@ -254,7 +261,7 @@ export class Tasks {
     return tasks
   }
 
-  private add(id: string, workspace: string, createdAt: number, model: ModelRef | null): Task {
+  private add(id: string, workspace: string, createdAt: number, model: ModelRef | null, savedTitle?: string): Task {
     const history = SessionManager.continueRecent(workspace, join(this.directory, id, "session"))
     let first: Extract<Message, { role: "user" }> | undefined
     for (const entry of sessionEntries(history)) {
@@ -262,7 +269,7 @@ export class Tasks {
     }
     const task: Task = {
       id, workspace, createdAt, model, history, error: null, revision: 0, writing: false, toolResults: new Map(),
-      title: first && promptTitle(first.content),
+      title: savedTitle ?? (first && promptTitle(first.content)),
       contextTokens: history.getLeafId() === null ? 0 : undefined,
     }
     this.records.set(id, task)
@@ -347,11 +354,13 @@ export class Tasks {
     await purgeDeletedTask(deleted)
   }
 
-  private async saveRecord({ id, workspace, createdAt }: Pick<Task, "id" | "workspace" | "createdAt">, model: ModelRef | null) {
+  private async saveRecord(
+    { id, workspace, createdAt, title }: Pick<Task, "id" | "workspace" | "createdAt" | "title">, model: ModelRef | null,
+  ) {
     const file = join(this.directory, id, "task.json")
     const temporary = `${file}.${randomUUID()}.tmp`
     try {
-      await writeFile(temporary, JSON.stringify({ workspace, createdAt, model }), { flag: "wx", mode: 0o600 })
+      await writeFile(temporary, JSON.stringify({ workspace, createdAt, model, ...(title && { title }) }), { flag: "wx", mode: 0o600 })
       await rename(temporary, file)
     } catch (cause) {
       await rm(temporary, { force: true })
@@ -576,6 +585,23 @@ export class Tasks {
     }
   }
 
+  async rename(id: string, value: string): Promise<TaskUpdate> {
+    const task = this.record(id)
+    const title = sessionTitle(value)
+    if (title === task.title) return this.update(task)
+
+    const previous = task.title
+    task.title = title
+    try {
+      await this.saveRecord(task, task.model)
+    } catch (cause) {
+      task.title = previous
+      throw cause
+    }
+    task.session?.setSessionName(title)
+    return this.publish(task)
+  }
+
   private publish(task: Task, entries?: Activity[]) {
     clearTimeout(task.timer)
     task.timer = undefined
@@ -648,6 +674,7 @@ export class Tasks {
       if (event.type === "turn_end") task.toolResults.clear()
       task.timer ??= setTimeout(() => this.publish(task), 32)
     })
+    if (task.title) session.setSessionName(task.title)
     task.session = session
     task.runtime = runtime
     return session

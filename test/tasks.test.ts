@@ -60,6 +60,29 @@ async function fixture() {
   return { root, workspace, faux, tasks, open, until, createTask }
 }
 
+test("a renamed session keeps its name across turns and restarts", async () => {
+  const { root, faux, tasks, open, until, createTask } = await fixture()
+  try {
+    const task = await createTask()
+    assert.equal(task.title, "新会话")
+    const renamed = await tasks.rename(task.id, "  重构   use-event-emitter  ")
+    assert.equal(renamed.title, "重构 use-event-emitter")
+    await assert.rejects(tasks.rename(task.id, "   "), /不能为空/)
+    await assert.rejects(tasks.rename(task.id, "x".repeat(81)), /80/)
+    assert.equal((await open()).get(task.id).title, "重构 use-event-emitter")
+
+    // A later prompt must not take the name back from the first message.
+    faux.setResponses([fauxAssistantMessage("Done")])
+    const finished = until((view) => view.id === task.id && view.status === "idle")
+    tasks.start(task.id, "Do the work")
+    await finished
+    assert.equal(tasks.get(task.id).title, "重构 use-event-emitter")
+  } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("flags a turn the model cut off at its output limit", async () => {
   const { root, faux, tasks, until, createTask } = await fixture()
   try {
