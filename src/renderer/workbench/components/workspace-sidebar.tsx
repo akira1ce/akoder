@@ -198,8 +198,8 @@ export function WorkspaceSidebar({
       className="relative flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden bg-sidebar px-3"
     >
       <div
-        className="flex shrink-0 items-center justify-end [-webkit-app-region:drag]"
-        // Same height as the window controls, so the toggle lines up with them.
+        className="flex shrink-0 items-center justify-end gap-0.5 [-webkit-app-region:drag]"
+        // Same height as the window controls, so the buttons line up with them.
         style={{ height: "var(--app-bar-height)" }}
       >
         <button

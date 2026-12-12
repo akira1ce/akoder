@@ -62,6 +62,17 @@ export interface HistoryPage {
   before: string | null
 }
 
+/** The agent instructions shown in settings; the body is stored as `AGENTS.md` on disk. */
+export interface AgentPrompt {
+  name: string
+  description: string
+  content: string
+  /** Absolute path of the file, so the UI can show where it lives. */
+  path: string
+}
+
+export type SaveAgentPromptInput = Pick<AgentPrompt, "name" | "description" | "content">
+
 export interface TaskContext {
   tokens: number | null
   contextWindow: number
@@ -106,6 +117,8 @@ export interface WorkbenchApi {
   runTask(taskId: string, prompt: string): Promise<TaskUpdate>
   cancelTask(taskId: string): Promise<void>
   replyToApproval(taskId: string, approvalId: string, approved: boolean): Promise<void>
+  getAgentPrompt(): Promise<AgentPrompt>
+  saveAgentPrompt(prompt: SaveAgentPromptInput): Promise<AgentPrompt>
   saveProvider(provider: SaveProviderInput): Promise<ProviderView>
   deleteProvider(providerId: string): Promise<void>
   setTheme(theme: Theme): Promise<void>
