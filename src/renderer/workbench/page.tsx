@@ -1,22 +1,55 @@
-import { FileDiff, FolderPlus, Plus } from "lucide-react"
+import { FolderPlus, PanelLeftOpen, PanelRight, Plus } from "lucide-react"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useNavigate } from "react-router"
 import type { TurnChanges, WorkbenchApi } from "../../shared/workbench.ts"
 import { Button } from "../components/button.tsx"
 import { errorText } from "../error-text.ts"
 import { Composer } from "./components/composer.tsx"
 import { TaskConversation } from "./components/task-conversation.tsx"
 import { TaskNotices } from "./components/task-notices.tsx"
-import { ChangeDiffPanel, DiffDivider } from "./components/turn-changes.tsx"
+import { PanelPicker, type PanelTool } from "./components/panel-tools.tsx"
+import { PanelTabs } from "./components/panel-tabs.tsx"
+import { ChangesPanel, DiffDivider } from "./components/turn-changes.tsx"
 import { WorkbenchHeader } from "./components/workbench-header.tsx"
 import { WorkspaceSidebar, type WorkspaceSidebarHandle } from "./components/workspace-sidebar.tsx"
 import { latestTurnChanges } from "./conversation.ts"
 import { useWorkbench, workbenchActions } from "./store.ts"
+
+const sidebarWidthKey = "akoder:sidebar-width"
+const sidebarOpenKey = "akoder:sidebar-open"
+
+function storedNumber(key: string, fallback: number) {
+  const value = Number(localStorage.getItem(key))
+  return Number.isFinite(value) && value >= 180 && value <= 420 ? value : fallback
+}
+
+function storedFlag(key: string, fallback: boolean) {
+  const value = localStorage.getItem(key)
+  return value === null ? fallback : value === "1"
+}
+
+function remember(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // A blocked storage only loses the remembered layout.
+  }
+}
+
+const minSidebar = 180
+const maxSidebar = 420
 
 export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   const [pending, setPending] = useState<"workspace" | "session" | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
   const [diff, setDiff] = useState<{ taskId: string; historical?: TurnChanges } | null>(null)
   const [diffSize, setDiffSize] = useState(48)
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [tabs, setTabs] = useState<PanelTool["id"][]>([])
+  const [tool, setTool] = useState<PanelTool["id"] | null>(null)
+  const [sidebarWidth, setSidebarWidth] = useState(storedNumber(sidebarWidthKey, 220))
+  const [sidebarOpen, setSidebarOpen] = useState(() => storedFlag(sidebarOpenKey, true))
+  const navigate = useNavigate()
   const diffButton = useRef<HTMLButtonElement>(null)
   const sidebar = useRef<WorkspaceSidebarHandle>(null)
   const viewport = useRef<HTMLElement>(null)
@@ -27,31 +60,104 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   const history = useWorkbench((state) => taskId ? state.histories[taskId]?.page : undefined)
   const latest = history && latestTurnChanges(history.entries)
   const openDiff = diff?.taskId === taskId ? diff : null
-  const diffOpen = Boolean(openDiff)
+  const panelVisible = Boolean(taskId) && panelOpen
+  const toolShowing = panelVisible ? tool : null
+
+  /** Adds the tab if it is not open yet, then shows it. */
+  function openTool(next: PanelTool["id"]) {
+    setTabs((current) => (current.includes(next) ? current : [...current, next]))
+    setTool(next)
+    setPanelOpen(true)
+  }
+
+  function closeTab(id: PanelTool["id"]) {
+    const rest = tabs.filter((item) => item !== id)
+    setTabs(rest)
+    // Closing the visible tab falls back to the one on its left, then to the picker.
+    if (tool === id) setTool(rest[rest.length - 1] ?? null)
+    setDiff(null)
+  }
   const busy = task?.status === "running" || task?.status === "waiting"
   const workspacePath = selection?.kind === "workspace" ? selection.path : task?.workspace
   const workspace = useWorkbench((state) => state.workspaces.find((item) => item.path === workspacePath))
 
   const openTurnChanges = useCallback((changes: TurnChanges) => {
-    if (taskId) setDiff({ taskId, ...(changes.id !== latest?.id && { historical: changes }) })
+    if (!taskId) return
+    setTabs((current) => (current.includes("changes") ? current : [...current, "changes"]))
+    setTool("changes")
+    setPanelOpen(true)
+    // A past turn is passed explicitly; the latest one is read from the history.
+    setDiff(changes.id !== latest?.id ? { taskId, historical: changes } : null)
   }, [taskId, latest?.id])
 
-  function closeDiff() {
+  function pickTool(next: PanelTool) {
     setDiff(null)
-    diffButton.current?.focus()
+    openTool(next.id)
   }
+
+  function closeTool() {
+    if (tool) closeTab(tool)
+    else setDiff(null)
+  }
+
+  /** The header button toggles the panel; opening it keeps the tool that was showing. */
+  function togglePanel() {
+    if (panelOpen) {
+      setPanelOpen(false)
+      diffButton.current?.focus()
+    } else {
+      setPanelOpen(true)
+      if (!tool) openTool("changes")
+    }
+  }
+
+
 
   const scrollToLatest = useCallback(() => {
     const element = viewport.current
     if (following.current && element) element.scrollTop = element.scrollHeight
   }, [])
 
+  useEffect(() => {
+    remember(sidebarWidthKey, String(sidebarWidth))
+  }, [sidebarWidth])
+
+  useEffect(() => {
+    remember(sidebarOpenKey, sidebarOpen ? "1" : "0")
+  }, [sidebarOpen])
+
+  // ⌘B toggles the sidebar, ⌘L the right panel, ⌘, opens settings.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+      const key = event.key.toLowerCase()
+      if (key === "b") {
+        event.preventDefault()
+        setSidebarOpen((open) => !open)
+      } else if (key === "l" && taskId) {
+        event.preventDefault()
+        togglePanel()
+      } else if (key === ",") {
+        event.preventDefault()
+        navigate("/settings")
+      } else if (key === "d" && event.shiftKey && taskId) {
+        event.preventDefault()
+        openTool("changes")
+      } else if (key === "n" && workspacePath) {
+        event.preventDefault()
+        void createTask(workspacePath)
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [navigate, panelOpen, pending, taskId, tool, workspacePath])
+
   useLayoutEffect(() => {
     following.current = true
     if (taskId) scrollToLatest()
   }, [taskId, scrollToLatest])
 
-  useLayoutEffect(() => { scrollToLatest() }, [diffOpen, diffSize, scrollToLatest])
+  useLayoutEffect(() => { scrollToLatest() }, [panelOpen, diffSize, scrollToLatest])
 
   // A Vibe Island jump rule (or a notification) asks for one session by URL.
   useEffect(() => {
@@ -102,9 +208,19 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     }
   }
 
+  const panelTabs = (
+    <PanelTabs
+      open={tabs}
+      active={tool}
+      onActivate={(id) => { setTool(id); setDiff(null) }}
+      onClose={closeTab}
+      onAdd={(next) => { setDiff(null); openTool(next.id) }}
+    />
+  )
+
   return (
-    <div className="grid h-dvh min-h-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[184px_minmax(0,1fr)] sm:grid-rows-1 lg:grid-cols-[220px_minmax(0,1fr)]">
-      <WorkspaceSidebar
+    <div className="flex h-dvh min-h-0">
+      {sidebarOpen && <WorkspaceSidebar
         ref={sidebar}
         taskId={taskId}
         workspacePath={workspacePath}
@@ -120,8 +236,16 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
         renameTask={async (id, title) => {
           workbenchActions.receiveTask(await api.renameTask(id, title))
         }}
-      />
-      <div className="flex min-h-0 min-w-0">
+        removeWorkspace={async (path) => {
+          await api.removeWorkspace(path)
+          setDiff(null)
+          workbenchActions.removeWorkspace(path)
+        }}
+        width={sidebarWidth}
+        onResize={(value) => setSidebarWidth(Math.min(maxSidebar, Math.max(minSidebar, Math.round(value))))}
+        onCollapse={() => setSidebarOpen(false)}
+      />}
+      <div className="flex min-h-0 min-w-0 flex-1">
         <main
           ref={viewport}
           className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
@@ -131,13 +255,23 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
           }}
         >
           <div className="flex min-h-full flex-col">
-            <WorkbenchHeader task={task}>
+            <WorkbenchHeader task={task} leading={sidebarOpen ? undefined : (
+              <Button variant="ghost" size="sm" icon={<PanelLeftOpen />} aria-label="展开侧边栏" title="展开侧边栏（⌘B）"
+                className="size-9" onClick={() => setSidebarOpen(true)} />
+            )}>
               {taskId && (
-                <Button ref={diffButton} variant="ghost" size="sm" icon={<FileDiff />} aria-controls="workbench-diff"
-                  aria-expanded={Boolean(openDiff && !openDiff.historical)}
-                  onClick={() => openDiff && !openDiff.historical ? closeDiff() : setDiff({ taskId })}>
-                  变更
-                </Button>
+                <Button
+                  ref={diffButton}
+                  variant="ghost"
+                  size="sm"
+                  icon={<PanelRight />}
+                  aria-label="右侧面板"
+                  title="右侧面板（⌘L）"
+                  aria-pressed={panelOpen}
+                  aria-controls="workbench-panel"
+                  className="aria-pressed:bg-accent-soft"
+                  onClick={togglePanel}
+                />
               )}
             </WorkbenchHeader>
             {createError && (
@@ -166,11 +300,31 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
             <Composer api={api} taskId={taskId} />
           </div>
         </main>
-        {taskId && openDiff && (
+        {panelVisible && (
           <>
             <DiffDivider size={diffSize} setSize={setDiffSize} />
-            <ChangeDiffPanel key={taskId} api={api} taskId={taskId} changes={openDiff.historical ?? latest}
-              latest={!openDiff.historical} busy={busy} loading={!history && !openDiff.historical} size={diffSize} onClose={closeDiff} />
+            <aside
+              id="workbench-panel"
+              aria-label="右侧面板"
+              style={{ flexBasis: `${diffSize}%` }}
+              className="flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden bg-canvas/85 backdrop-blur-xl"
+            >
+              {toolShowing === "changes" ? (
+                <ChangesPanel
+                  key={taskId ?? ""}
+                  tabs={panelTabs}
+                  api={api}
+                  taskId={taskId!}
+                  changes={openDiff?.historical ?? latest}
+                  latest={!openDiff?.historical}
+                  busy={busy}
+                  loading={!history && !openDiff?.historical}
+                  onClose={closeTool}
+                />
+              ) : (
+                <PanelPicker onPick={pickTool} />
+              )}
+            </aside>
           </>
         )}
       </div>

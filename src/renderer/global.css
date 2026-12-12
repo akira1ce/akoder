@@ -31,11 +31,17 @@
   :root {
     color-scheme: light;
     --titlebar-height: 0px;
+    /* Content inset that clears the traffic lights when nothing sits left of the header. */
+    --traffic-light-inset: 1.5rem;
+    /* Height of the top bar; 40px centres the macOS window controls (y 14–26). */
+    --app-bar-height: 2.5rem;
     scrollbar-color: color-mix(in srgb, var(--color-muted) 65%, transparent) transparent;
   }
 
   :root.is-macos {
     --titlebar-height: 38px;
+    --traffic-light-inset: 5rem;
+    --app-bar-height: max(2.5rem, var(--titlebar-height));
   }
 
   .dark {

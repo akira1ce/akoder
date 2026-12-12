@@ -16,6 +16,8 @@ type CachedHistory =
   | { page: HistoryPage; revision: number }
 
 interface WorkbenchState {
+  /** Local account name, shown in the sidebar footer; settings will make it editable. */
+  user: string
   workspaces: Workspace[]
   tasks: TaskSummary[]
   views: Partial<Record<string, TaskUpdate>>
@@ -27,7 +29,7 @@ interface WorkbenchState {
 }
 
 export const useWorkbench = create<WorkbenchState>()(() => ({
-  workspaces: [], tasks: [], views: {}, histories: {}, removedTasks: new Set(), selection: null, drafts: {}, notices: [],
+  user: "", workspaces: [], tasks: [], views: {}, histories: {}, removedTasks: new Set(), selection: null, drafts: {}, notices: [],
 }))
 
 function updateHistory(history: CachedHistory | undefined, task: TaskUpdate, initial?: HistoryPage): CachedHistory | undefined {
@@ -60,7 +62,7 @@ function noticeFor(state: WorkbenchState, previous: TaskUpdate | undefined, next
 }
 
 export const workbenchActions = {
-  load({ workspaces, tasks }: Pick<WorkbenchState, "workspaces" | "tasks">) {
+  load({ workspaces, tasks, user }: Pick<WorkbenchState, "workspaces" | "tasks" | "user">) {
     useWorkbench.setState((state) => {
       const byId = new Map(tasks.filter((item) => !state.removedTasks.has(item.id)).map((item) => [item.id, item]))
       for (const item of state.tasks) {
@@ -71,7 +73,7 @@ export const workbenchActions = {
       const workspace = workspaces[0]
       const initial: Selection | null = recent ? { kind: "session", id: recent.id }
         : workspace ? { kind: "workspace", path: workspace.path } : null
-      return { workspaces, tasks: summaries, selection: state.selection ?? initial }
+      return { user, workspaces, tasks: summaries, selection: state.selection ?? initial }
     })
   },
   receiveWorkspace(workspace: Workspace) {
@@ -124,6 +126,34 @@ export const workbenchActions = {
       // Opening the session answers the toast, so it goes away with it.
       notices: selection.kind === "session" ? state.notices.filter((notice) => notice.taskId !== selection.id) : state.notices,
     }))
+  },
+  removeWorkspace(path: string) {
+    useWorkbench.setState((state) => {
+      const removed = new Set(state.tasks.filter((task) => task.workspace === path).map((task) => task.id))
+      const tasks = state.tasks.filter((task) => !removed.has(task.id))
+      const workspaces = state.workspaces.filter((workspace) => workspace.path !== path)
+      const views = { ...state.views }
+      const histories = { ...state.histories }
+      const drafts = { ...state.drafts }
+      for (const id of removed) {
+        delete views[id]
+        delete histories[id]
+        delete drafts[id]
+      }
+
+      const first = tasks[0]
+      const fallback: Selection | null = first ? { kind: "session", id: first.id }
+        : workspaces[0] ? { kind: "workspace", path: workspaces[0].path } : null
+      let selection = state.selection
+      if (selection?.kind === "session" && removed.has(selection.id)) selection = fallback
+      else if (selection?.kind === "workspace" && selection.path === path) selection = fallback
+
+      return {
+        workspaces, tasks, views, histories, drafts, selection,
+        notices: state.notices.filter((notice) => !removed.has(notice.taskId)),
+        removedTasks: new Set([...state.removedTasks, ...removed]),
+      }
+    })
   },
   removeTask(id: string) {
     useWorkbench.setState((state) => {

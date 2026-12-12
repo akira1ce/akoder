@@ -62,6 +62,7 @@ test("initial history retains turns finished during its request and merges older
 test("keeps streamed task status when the initial task list arrives afterward", () => {
   workbenchActions.receiveTask(first)
   workbenchActions.load({
+    user: "tester",
     workspaces: [{ path: "/work/a", name: "a" }],
     tasks: [{ id: "a", title: "任务 A", workspace: "/work/a", createdAt: 1, status: "idle" }],
   })
@@ -76,6 +77,7 @@ test("shows newly registered workspaces once even when they have no sessions", (
   const empty = { path: "/work/empty", name: "empty" }
   const added = { path: "/work/another", name: "another" }
   workbenchActions.load({
+    user: "tester",
     workspaces: [empty],
     tasks: [],
   })

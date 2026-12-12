@@ -112,6 +112,43 @@ test("flags a turn the model cut off at its output limit", async () => {
   }
 })
 
+test("removing a workspace deletes its sessions but leaves the folder alone", async () => {
+  const { root, faux, workspace, tasks, open, createTask } = await fixture()
+  const otherPath = join(root, "other")
+  try {
+    await mkdir(otherPath, { recursive: true })
+    const keep = await tasks.addWorkspace(await realpath(otherPath))
+    await createTask()
+    const other = await tasks.create(keep.path)
+    assert.equal(tasks.listWorkspaces().length, 2)
+
+    // `addWorkspace` stores the resolved path, which differs under /var → /private/var.
+    const removed = await realpath(workspace)
+    await tasks.removeWorkspace(removed)
+    assert.deepEqual(tasks.listWorkspaces().map((item) => item.path), [keep.path])
+    assert.deepEqual(tasks.list().map((item) => item.id), [other.id])
+    assert.deepEqual((await open()).listWorkspaces().map((item) => item.path), [keep.path])
+    assert.equal(await realpath(workspace), removed, "the project folder is untouched")
+    assert.deepEqual(await readdir(join(root, "data", "tasks")), [other.id])
+
+    // A running session blocks the removal instead of leaving a half-deleted workspace.
+    const release = Promise.withResolvers<void>()
+    faux.setResponses([async () => {
+      await release.promise
+      return fauxAssistantMessage("Done")
+    }])
+    tasks.start(other.id, "Long task")
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await assert.rejects(tasks.removeWorkspace(keep.path), /请先停止/)
+    release.resolve()
+    await tasks.cancel(other.id)
+    assert.deepEqual(tasks.listWorkspaces().map((item) => item.path), [keep.path])
+  } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("file mentions match abbreviated paths across directories and respect workspace ignores", async () => {
   const { root, workspace, tasks, createTask } = await fixture()
   try {

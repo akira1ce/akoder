@@ -1,3 +1,4 @@
+import { userInfo } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell } from "electron"
@@ -88,7 +89,10 @@ async function start() {
     const contents = window?.webContents
     if (contents && !contents.isDestroyed()) contents.send("workbench:taskUpdate", task)
   }, relayToVibeIsland)
-  handle("getState", () => ({ workspaces: tasks.listWorkspaces(), tasks: tasks.list(), providers: providers.list() }))
+  handle("getState", () => ({
+    workspaces: tasks.listWorkspaces(), tasks: tasks.list(), providers: providers.list(),
+    user: userInfo().username,
+  }))
   handle("addWorkspace", async () => {
     const desktop = window
     if (!desktop) return null
@@ -101,6 +105,7 @@ async function start() {
     return tasks.create(workspace)
   })
   handle("deleteTask", (id) => tasks.delete(text(id)))
+  handle("removeWorkspace", (path) => tasks.removeWorkspace(text(path)))
   handle("renameTask", (id, title) => {
     if (typeof title !== "string") throw new Error("无效的会话名称")
     return tasks.rename(text(id), title)

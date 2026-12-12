@@ -1,6 +1,6 @@
 import * as Collapsible from "@animate-ui/react/primitives/radix-ui/collapsible"
 import { ChevronRight, FileDiff, ListChevronsUpDown, X } from "lucide-react"
-import { memo, useEffect, useRef, useState } from "react"
+import { memo, useEffect, useRef, useState, type ReactNode } from "react"
 import type { ChangedFile, TurnChanges, WorkbenchApi } from "../../../shared/workbench.ts"
 import { Button } from "../../components/button.tsx"
 import { errorText } from "../../error-text.ts"
@@ -91,6 +91,8 @@ const FilePatch = memo(function FilePatch({ patch, path, enabled }: {
 })
 
 interface PanelContentProps {
+  /** Shared tab row, rendered by the panel so every tool shows it. */
+  tabs: ReactNode
   api: WorkbenchApi
   taskId: string
   changes: TurnChanges | undefined
@@ -100,7 +102,7 @@ interface PanelContentProps {
   onClose(): void
 }
 
-function PanelContent({ api, taskId, changes, latest, busy, loading, onClose }: PanelContentProps) {
+function PanelContent({ tabs, api, taskId, changes, latest, busy, loading, onClose }: PanelContentProps) {
   const [openFiles, setOpenFiles] = useState(() => new Set<string>())
   const [selected, setSelected] = useState(changes?.files[0]?.id)
   const [patches, setPatches] = useState<ReadonlyMap<string, FilePatchData>>(() => new Map())
@@ -153,18 +155,20 @@ function PanelContent({ api, taskId, changes, latest, busy, loading, onClose }: 
 
   return (
     <>
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 [-webkit-app-region:drag]">
-        <div className="flex items-center gap-2.5">
-          <h2 id="workbench-diff-title" className="text-sm font-semibold">{latest ? "最后一轮变更" : "历史变更"}</h2>
-          <TurnLineCounts files={files} />
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-1 [-webkit-app-region:no-drag]">
+      <header
+        className="flex shrink-0 items-center gap-x-3 border-b border-line px-3 [-webkit-app-region:drag]"
+        // Exactly the height of the workbench header beside it.
+        style={{ height: "var(--app-bar-height)" }}
+      >
+        <h2 id="workbench-diff-title" className="sr-only">{latest ? "最后一轮变更" : "历史变更"}</h2>
+        {tabs}
+        <TurnLineCounts files={files} />
+        <div className="ml-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
           {files.length > 0 && !singleFileView && (
             <Button variant="ghost" size="sm" icon={<ListChevronsUpDown />} title={allOpen ? "收起全部" : "展开全部"}
               aria-label={allOpen ? "收起全部" : "展开全部"} onClick={toggleAll} />
           )}
           {latest && changes && <TurnCommitDialog api={api} taskId={taskId} changesId={changes.id} disabled={busy} />}
-          <Button variant="ghost" size="sm" icon={<X />} aria-label="关闭变更面板" onClick={onClose} />
         </div>
       </header>
       {!changes ? (
@@ -220,11 +224,7 @@ function PanelContent({ api, taskId, changes, latest, busy, loading, onClose }: 
   )
 }
 
-export function ChangeDiffPanel({ size, ...props }: PanelContentProps & { size: number }) {
-  return (
-    <aside id="workbench-diff" aria-labelledby="workbench-diff-title" style={{ flexBasis: `${size}%` }}
-      className="flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden bg-canvas">
-      <PanelContent key={`${props.latest}:${props.changes?.id ?? ""}`} {...props} />
-    </aside>
-  )
+/** Content of the changes tool; the page owns the panel container around it. */
+export function ChangesPanel(props: PanelContentProps) {
+  return <PanelContent key={`${props.latest}:${props.changes?.id ?? ""}`} {...props} />
 }

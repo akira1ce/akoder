@@ -311,6 +311,16 @@ export class Tasks {
     return workspaceSummary(workspace)
   }
 
+  /** Drops a workspace and every session inside it; the project folder itself is untouched. */
+  async removeWorkspace(path: string): Promise<void> {
+    if (!this.registeredWorkspaces.has(path)) throw new Error("这个工作区不在列表里")
+    const tasks = [...this.records.values()].filter((task) => task.workspace === path)
+    // Deleting a session re-registers its workspace, so unregister after they are gone.
+    for (const task of tasks) await this.delete(task.id)
+    await rm(join(this.workspaceDirectory, `${createHash("sha256").update(path).digest("hex")}.json`), { force: true })
+    this.registeredWorkspaces.delete(path)
+  }
+
   private async rememberWorkspace(workspace: string) {
     if (this.registeredWorkspaces.has(workspace)) return
     const key = createHash("sha256").update(workspace).digest("hex")

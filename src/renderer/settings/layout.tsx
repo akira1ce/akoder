@@ -2,10 +2,12 @@ import { ArrowLeft, Server } from "lucide-react"
 import { Link, NavLink, Outlet } from "react-router"
 import { Button } from "../components/button.tsx"
 import { ThemeToggle } from "../components/theme-toggle.tsx"
+import { TitleBar } from "../components/title-bar.tsx"
 
 export function SettingsLayout() {
   return (
     <div className="grid h-dvh min-h-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[184px_minmax(0,1fr)] sm:grid-rows-1 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <TitleBar />
       <aside className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto border-b border-line bg-sidebar px-3 pt-[calc(var(--titlebar-height)+0.75rem)] pb-3 sm:border-r sm:border-b-0">
         <Button asChild variant="ghost" size="sm" icon={<ArrowLeft className="text-muted" />} className="self-start font-medium">
           <Link to="/" replace>返回工作台</Link>

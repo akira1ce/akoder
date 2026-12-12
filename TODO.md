@@ -13,23 +13,23 @@
 
 | 里程碑 | 项 | 状态 |
 | --- | --- | --- |
-| M0 | 打包分发 | 已实现，待真机验收 |
-| M0 | Codex 客户端身份 | 已实现，待中转实测 |
-| M1 | 完成后通知 | 待设计 |
-| M1 | 会话改名 | 已实现，待真机验收 |
-| M1 | 工作区移除 | 待设计 |
+| M0 | 打包分发 | 已验收（CSP / 签名 / URL scheme），dmg 安装路径未测 |
+| M0 | Codex 客户端身份 | 已验收 |
+| M1 | 完成后通知 | 已验收（Vibe Island + 应用内提示），点击回跳待真机确认 |
+| M1 | 会话改名 | 已验收 |
+| M1 | 工作区移除 | 已实现，待真机验收 |
 | M1 | AGENTS.md / 系统提示 | 待设计 |
 | M2 | 运行中引导（插话） | 待设计 |
 | M2 | 快捷键 + 命令面板 | 待设计 |
 | M3 | 回退 / 分支 | 待设计 |
-| M3 | 跨平台命令能力 | 待设计 |
+| M3 | 跨平台命令能力 | macOS 已重做；Linux / Windows 未做 |
 
 ---
 
 ## M0 发布底座
 
 ### [~] T1 打包分发
-- **状态**：脚本与配置已写好（`electron-builder.yml`、`build/` 图标、`npm run dist` / `dist:dir`），剩下的是你在真机上验收签名与沙箱行为。
+- **状态**：配置与脚本完成，CSP / 签名 / URL scheme 已在真机验证；只剩 dmg 安装路径与打包环境里的 ripgrep、沙箱两项复查。
 - **已完成**
   - electron-builder 26 + `electron-builder.yml`：appId `com.akoder.app`、产品名 `Akoder`、dmg（arm64 + x64）、Linux AppImage、Windows NSIS 目标。
   - 依赖分层：主进程外置依赖留在 `dependencies`，渲染进程依赖移到 `devDependencies`（React/streamdown/motion 等不进包）。
@@ -38,24 +38,24 @@
   - Electron 走 npmmirror 镜像（`electronDownload.mirror`）。
   - 修了一个被打包放大的旧问题：生产 CSP 是 `script-src 'self'`，而 `index.html` 里有一段内联主题脚本，打包后会被拦。现在由 `electron.vite.config.ts` 在构建时按脚本内容算 `sha256` 加进 CSP，开发环境仍用 `'unsafe-inline'`。
   - `app.setAppUserModelId("com.akoder.app")`，供 T3 通知使用（Windows 必需）。
-  - 产物为未签名包：`mac.identity: null`。本机只有 Apple Development 证书，自动查找会让 codesign 卡在钥匙串弹窗。
-- **待你在真机验证**
-  - `npm run dist:dir` 后打开 `.app`：首屏主题正确、无 CSP 报错（之前日志里能复现，已修）。
-  - 第一次 `grep` / 文件搜索：ripgrep 会下载到应用数据目录，打包后要能成功。
-  - 跑一轮含 `bash`、`git` 的任务：确认 `sandbox-exec` 在未签名、非 App Sandbox 的分发方式下可用。
-  - `npm run dist` 出 dmg，安装后同样跑上面两项。
-- **后续（有凭据时）**
-  - 删掉 `mac.identity: null`，补 Developer ID 签名 + notarize（`@electron/notarize` 已在 electron-builder 里）。x64 包需要在 Intel 机器或 Rosetta 下也验证一次。
+  - 签名改为本机 Apple Development（够用于本地运行与 URL scheme 路由，公证另行）。`hardenedRuntime: false`。
+  - `dist:local` 脚本：本机 keychain 有两张同名 Apple Development 证书（SHA `E4AA3D29…` 2026-09 / `7C8A365D…` 2026-11），electron-builder 会报 `ambiguous`；该脚本先出未签名包再用证书 SHA 补签。删掉其中一张旧证书后 `npm run dist` 也能直接签。
+  - 已验证：`codesign --verify --deep --strict` 通过；`CFBundleIdentifier=com.akoder.app`、`CFBundleURLTypes=[akoder]`；装到 `~/Applications` 后 `open "akoder://task/<uuid>"` 能路由；app 启动会写 Vibe Island manifest。
+- **待验证（打包环境）**
+  - 第一次 `grep` / 文件搜索：ripgrep 下载到应用数据目录能否成功。
+  - 打包版里跑一轮含 `bash`、`git` 的任务（沙箱已在 dev 验证，打包后需再看一次）。
+  - `npm run dist` 出 dmg → 装到 `/Applications` → 同样跑上面两项。
+- **后续（有 Developer ID 时）**：补 hardened runtime + notarize，x64 包在 Intel / Rosetta 下再验一次。
 - **验收**：安装后能添加工作区 → 新建会话 → 跑一轮含 `read`/`grep`/`bash` 的任务 → 提交变更。
 
-### [~] T2 Codex 客户端身份
+### [x] T2 Codex 客户端身份
 - **状态**：已实现，只改 `identity.userAgent`（按你的意见：不用 headers / attribution / `openai-codex-responses`）。剩下的是用真实中转验收。
 - **实现**
   - `src/shared/providers.ts`：`ProviderConfig.client?: { preset: "default" | "codex"; userAgent?: string }`，默认 UA 常量为 `codexUserAgent`（`codex_cli_rs/0.50.0`）。
   - `src/main/providers.ts`：`parseClient` 校验预设与 UA（空白、换行、超 256 字符都拒；`default` 不允许自定义 UA）；`register()` 在 `streamSimple` 里合并 `identity: { ...options.identity, userAgent: { custom } }`，只覆盖 UA，保留 pi 自己的其它身份字段。
   - `src/renderer/settings/provider-editor.tsx`：新增「客户端身份」选择；选 Codex 时出现可编辑的 User-Agent（默认已填）；偏离默认值才写进 `settings.json`。
   - 测试：`test/providers.test.ts` 新增两条 —— 默认发出 `pi/` 、codex 发出预设/自定义 UA；非法预设与 UA 被拒。
-- **待你验收**：在你那个只接受 Codex 的中转上切到 Codex CLI，确认能流式回复；若仍被拒，先对照抓包看它到底校验什么（UA 前缀 / `originator` / `session_id` / `/responses` 载荷），再决定要不要扩到 headers。
+- **已验收**：真实中转上能流式回复。
 - **已知边界**：只伪装 User-Agent。若中转要求 `originator: codex_cli_rs` 或 Codex 特有的 `/responses` 载荷，需要返回这里加 headers 预设或新增 `openai-codex-responses` 接口格式（`pi-ai` 已自带该 API 实现）。
 
 ---
@@ -75,19 +75,22 @@
 - **验证**：单测覆盖事件映射与提示触发条件；用真实 `Tasks` + faux 模型跑了一轮，`bridge.log` 里能看到 `event=UserPromptSubmit / Stop / SessionEnd`（source `akoder`），没有 `send failed`。
 - **待真机确认**：刘海卡片出现、状态随工具调用变化、**点卡片能否把 Akoder 提到前台**（这一条 Vibe Island 没保证）。iPhone 转发按你的决定不使用。
 
-### [~] T4 会话改名
+### [x] T4 会话改名
 - **实现**
   - `src/main/tasks.ts`：新增 `Tasks.rename()`（空白拒绝、超 80 字拒绝、压缩连续空白；写盘失败回滚）；`saveRecord` 现在把 `title` 一起写进 `task.json`；`Tasks.open` 读回；新会话首次创建时把名字同步给 Pi（`session.setSessionName`），改名时若有会话也同步。
   - IPC：`workbench:renameTask` → preload → `WorkbenchApi.renameTask` → `page.tsx` 里 `receiveTask`。
   - `workspace-sidebar.tsx`：双击或 `F2` 进入行内编辑，`Enter` 保存、`Esc` 取消、失焦保存；空名不算错误，直接保留原名；失败时在列表上方显示一条 `role="alert"`。
-- **验收**：双击改名 → 切走再切回、重启 `yarn dev` 后仍在；首条 prompt 不会覆盖改过的名字；`Esc` 不保存；清空后失焦保留原名。
+- **已验收**：真机确认改名、取消、重启保持。
 
-### [ ] T5 工作区移除
-- **目标**：能从侧栏移除工作区（只取消登记，不删磁盘文件）。
-- **改动点**：`src/main/tasks.ts`（新增 `removeWorkspace`，清理 `workspaces/<sha256>.json` 与 `registeredWorkspaces`）；IPC + `workspace-sidebar.tsx` 菜单项 + 现有 `DeleteDialog` 复用。
-- **待定**：该工作区下的会话怎么办 —— 建议「保留历史但折叠到「已移除」分组」并禁用新建；需确认后再实现。
-- **验收**：移除后重启不再出现；其上会话历史仍可打开查看，但不能再发新任务。
-
+### [~] T5 工作区移除
+- **决定**（2026-12-12）：移除工作区时**连同其下会话一起删除**（磁盘上的项目文件不动）。
+- **实现**
+  - `src/main/tasks.ts`：`removeWorkspace(path)` —— 先逐个 `delete(task.id)`，再删 `workspaces/<sha256>.json` 并从 `registeredWorkspaces` 移除（顺序不能反：`delete()` 会重新登记工作区）。
+  - IPC `workbench:removeWorkspace` → preload → `WorkbenchApi.removeWorkspace`。
+  - `store.removeWorkspace(path)`：同时清掉该工作区下的 tasks/views/histories/drafts/notices，并把选中项落到剩下的第一个会话或工作区；`page.tsx` 顺带关掉 diff 面板。
+  - `workspace-sidebar.tsx`：工作区「…」菜单加「移除工作区」（危险色），确认弹窗写明「会删除 N 个会话，磁盘文件不受影响」。
+- **测试**：`test/tasks.test.ts` 覆盖 —— 移除后工作区不再登记、会话目录被清理、项目目录仍在、重开实例不复现；会话运行中时移除被拒（`请先停止会话再删除`）。
+- **待真机验收**：侧栏「…」→ 移除工作区 → 确认后工作区与其会话消失，磁盘目录仍在；有会话在跑时提示先停止。
 ### [ ] T6 AGENTS.md / 系统提示
 - **目标**：全局与项目级 `AGENTS.md` 参与上下文；`APPEND_SYSTEM.md` 追加系统提示。设置页可编辑。
 - **改动点**：`src/main/tasks.ts` `session()` 里 `noContextFiles: true` 改为 `false`（`resourceLoader` 已支持），确认 `agentDir` 指向 `<userData>/pi`；新增设置路由 `src/renderer/settings/`（读/写 `<agentDir>/AGENTS.md`、`APPEND_SYSTEM.md`，工作区 `AGENTS.md` 提供「在编辑器中打开」）；IPC `readInstructions` / `writeInstructions`。
@@ -137,6 +140,10 @@
 
 ## 已完成的小改进
 
+- 侧栏：窗口拖拽区、折叠状态记住、每行一个悬停「…」菜单（工作区：复制路径 / 移除工作区；会话：重命名 / 删除）、会话缩进表示层级、运行中状态点呼吸、空工作区给「新建会话」、虚线「添加工作区」、头部无 logo（词标 + 搜索 + 收起）、可拖拽改宽度并记住、底部头像/用户名 + 主题/设置图标。
+
+- 模型没填限制时从 Pi 内置模型目录继承（`src/main/providers.ts` 的 `catalogModel`/`modelConfig`）：`deepseek-flash` 现在自动拿到 1M 上下文 / 384k 输出预算和 DeepSeek 的 compat；目录里没有的模型用 128k / 16k 兜底。界面不再要求填 token。
+- 被输出上限截断时不再静默：`TaskUpdate.truncated` + 对话里的提示和「继续」按钮（`run()` 记录 `stopReason`）。
 - 变更面板与审批卡片的 diff 现在有 +/− 底色和按文件语言的高亮（`patch-view.tsx`，用 Pi 已带的 shiki 实例，折叠时跳过、超 1200 行不highlight）。
 - 审批卡片可以用键盘决定：`⌘/Ctrl + Enter` 允许、`Esc` 拒绝（按钮上有提示，`defaultPrevented` 时不抢事件）。
 - 工具输出加了复制按钮（悬停出现，复制后短暂变勾）。
@@ -144,10 +151,11 @@
 
 ## 后续候选（未排期）
 
-- 模型高级参数 UI（`contextWindow` / `maxTokens` / `reasoning` / `compat` 目前只能手改 `settings.json`）。
 - 自动压缩开关、推理档位（`setThinkingLevel`）、自动重试状态展示。
 - 默认模型可选（现在是第一个已配置供应商的第一个模型，`providers.ts:210`）。
-- Diff 语法高亮（`turn-changes.tsx` 现在是裸 `<pre>`，项目已带 shiki）。
+- 模型高级参数：`reasoning` / `compat` 仍只能改 `settings.json`（`contextWindow` / `maxTokens` 已由目录继承兜底）。
 - 用量统计（`getSessionStats` 的 token/cost）、会话导出（`exportToHtml` / `exportToJsonl`）。
 - 文件树浏览、会话全文搜索。
 - 图片输入（模型 `input: ["image"]`，现在靠「粘贴存文件 → 让模型 read」绕过）。
+- 自动更新（`electron-updater`）与打包产物瘦身（pi 的 docs/examples、Streamdown 语法包）。
+- 应用菜单与 `Cmd+C/V` 兜底（并入 T8 一起做更合适）。
