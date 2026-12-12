@@ -79,7 +79,7 @@ export function AgentSettingsPage({ api }: { api: WorkbenchApi }) {
               spellCheck={false}
               placeholder="例如：回答一律使用中文；修改代码前先读相关文件……"
               onChange={(event) => update({ content: event.target.value })}
-              className="min-h-[12rem] flex-1 resize-none overflow-y-auto rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[13px] leading-6 outline-none placeholder:font-sans placeholder:text-sm placeholder:text-muted focus:border-focus"
+              className="min-h-[22rem] flex-1 resize-none overflow-y-auto rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[13px] leading-6 outline-none placeholder:font-sans placeholder:text-sm placeholder:text-muted focus:border-focus"
             />
           </label>
           <div className="flex items-center justify-between gap-3 text-xs text-muted">
@@ -88,7 +88,7 @@ export function AgentSettingsPage({ api }: { api: WorkbenchApi }) {
           </div>
           {state.kind === "error" && <p role="alert" className="text-sm text-danger wrap-anywhere">{state.message}</p>}
         </fieldset>
-        <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
+        <div className="flex items-center justify-end gap-2 pt-4">
           <Button variant="outline" disabled={saving || !dirty}
             onClick={() => saved && setDraft({ name: saved.name, description: saved.description, content: saved.content })}>
             取消
