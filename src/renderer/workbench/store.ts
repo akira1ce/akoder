@@ -16,7 +16,7 @@ type CachedHistory =
   | { page: HistoryPage; revision: number }
 
 interface WorkbenchState {
-  /** Local account name, shown in the sidebar footer; settings will make it editable. */
+  /** Display name in the sidebar footer: the saved profile name, else the system account. */
   user: string
   workspaces: Workspace[]
   tasks: TaskSummary[]
@@ -119,6 +119,9 @@ export const workbenchActions = {
       const page = { entries: older.entries.concat(history.page.entries), before: older.before }
       return { histories: { ...state.histories, [id]: { ...history, page } } }
     })
+  },
+  setUser(user: string) {
+    useWorkbench.setState({ user })
   },
   select(selection: Selection) {
     useWorkbench.setState((state) => ({

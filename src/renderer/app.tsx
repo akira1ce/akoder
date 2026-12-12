@@ -5,9 +5,11 @@ import { Button } from "./components/button.tsx"
 import { errorText } from "./error-text.ts"
 import { SettingsLayout } from "./settings/layout.tsx"
 import { AgentSettingsPage } from "./settings/agent-page.tsx"
+import { AppearanceSettingsPage } from "./settings/appearance-page.tsx"
+import { ProfileSettingsPage } from "./settings/profile-page.tsx"
 import { ProviderSettingsPage } from "./settings/providers-page.tsx"
 import { setProviders } from "./settings/store.ts"
-import { currentTheme } from "./theme.ts"
+import { applyAppearance, currentTheme } from "./theme.ts"
 import { WorkbenchPage } from "./workbench/page.tsx"
 import { workbenchActions } from "./workbench/store.ts"
 
@@ -31,6 +33,7 @@ export function App({ api }: { api?: WorkbenchApi }) {
         if (!mounted) return
 
         workbenchActions.load(state)
+        applyAppearance(state.appearance)
         setProviders(state.providers)
         setStartup({ kind: "ready" })
       } catch (cause) {
@@ -74,6 +77,8 @@ export function App({ api }: { api?: WorkbenchApi }) {
         <Route path="/settings" element={<SettingsLayout />}>
           <Route index element={<ProviderSettingsPage api={api} />} />
           <Route path="agent" element={<AgentSettingsPage api={api} />} />
+          <Route path="appearance" element={<AppearanceSettingsPage api={api} />} />
+          <Route path="profile" element={<ProfileSettingsPage api={api} />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

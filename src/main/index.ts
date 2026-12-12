@@ -89,17 +89,48 @@ async function start() {
   ])
   const settings = await Settings.open(storage)
   const savedTheme = settings.current.theme
-  if (savedTheme === "light" || savedTheme === "dark") nativeTheme.themeSource = savedTheme
+  if (savedTheme === "light" || savedTheme === "dark" || savedTheme === "system") nativeTheme.themeSource = savedTheme
   const providers = await Providers.open(settings, safeStorage)
   ensureVibeIslandManifest()
   const tasks = await Tasks.open(storage, providers, (task) => {
     const contents = window?.webContents
     if (contents && !contents.isDestroyed()) contents.send("workbench:taskUpdate", task)
   }, relayToVibeIsland)
+  const appearance = () => {
+    const value = settings.current.appearance
+    const record = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
+    return {
+      fontFamily: typeof record.fontFamily === "string" ? record.fontFamily : "",
+      monoFontFamily: typeof record.monoFontFamily === "string" ? record.monoFontFamily : "",
+    }
+  }
+  const profileName = () => {
+    const value = settings.current.profile
+    const name = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>).name : ""
+    return typeof name === "string" ? name : ""
+  }
   handle("getState", () => ({
     workspaces: tasks.listWorkspaces(), tasks: tasks.list(), providers: providers.list(),
-    user: userInfo().username,
+    user: profileName() || userInfo().username,
+    appearance: appearance(),
   }))
+  handle("saveProfile", async (value) => {
+    if (typeof value !== "string") throw new Error("无效的用户名")
+    const name = value.trim()
+    if (name.length > 40) throw new Error("用户名最多 40 个字符")
+    await settings.update((current) => ({ ...current, profile: { name } }))
+    return { user: name || userInfo().username }
+  })
+  handle("saveAppearance", async (value) => {
+    const input = value && typeof value === "object" ? value as Record<string, unknown> : {}
+    const clean = (field: unknown) => typeof field === "string" ? field.trim().slice(0, 200) : ""
+    const next = {
+      fontFamily: clean(input.fontFamily),
+      monoFontFamily: clean(input.monoFontFamily),
+    }
+    await settings.update((current) => ({ ...current, appearance: next }))
+    return next
+  })
   handle("addWorkspace", async () => {
     const desktop = window
     if (!desktop) return null
@@ -160,9 +191,9 @@ async function start() {
   handle("saveProvider", (value) => providers.save(value))
   handle("deleteProvider", (id) => providers.delete(text(id)))
   handle("setTheme", async (value) => {
-    if (value !== "light" && value !== "dark") throw new Error("无效的主题")
+    if (value !== "light" && value !== "dark" && value !== "system") throw new Error("无效的主题")
     nativeTheme.themeSource = value
-    window?.setBackgroundColor(background[value])
+    window?.setBackgroundColor(background[nativeTheme.shouldUseDarkColors ? "dark" : "light"])
     await settings.update((current) => ({ ...current, theme: value }))
   })
 

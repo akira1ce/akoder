@@ -195,7 +195,7 @@ export function WorkspaceSidebar({
           aria-label="收起侧边栏"
           title="收起侧边栏（⌘B）"
           onClick={onCollapse}
-          className="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-accent-soft focus-visible:-outline-offset-2 [-webkit-app-region:no-drag]"
+          className="grid size-[36px] shrink-0 place-items-center rounded-lg text-muted hover:bg-accent-soft focus-visible:-outline-offset-2 [-webkit-app-region:no-drag]"
         >
           <PanelLeftClose className="size-4" aria-hidden="true" />
         </button>

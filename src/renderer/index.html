@@ -27,6 +27,15 @@
         }
         if (theme === "dark") root.classList.add("dark")
         root.style.colorScheme = theme
+        // Saved fonts, so the first paint already uses them.
+        try {
+          const sans = localStorage.getItem("akoder:font")
+          const mono = localStorage.getItem("akoder:mono-font")
+          if (sans) root.style.setProperty("--font-sans", sans)
+          if (mono) root.style.setProperty("--font-mono", mono)
+        } catch {
+          // A blocked storage only loses the saved fonts.
+        }
       })()
     </script>
   </head>

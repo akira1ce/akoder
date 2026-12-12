@@ -105,12 +105,12 @@ function toolOutput(content: Parameters<typeof textOf>[0], details: unknown, isE
 function activity(history: readonly SessionEntry[], partial?: Message, toolResults?: ReadonlyMap<string, ToolOutput>): Activity[] {
   const entries: Activity[] = []
   const tools = new Map<string, ToolActivity>()
-  function addMessage(message: Message, id: string) {
+  function addMessage(message: Message, id: string, at?: number) {
     if (message.role === "user" || message.role === "assistant") {
       const text = textOf(message.content)
       if (text.trim()) {
-        entries.push(message.role === "user" ? { id, role: "user", text } : {
-          id, role: "assistant", text, modelId: message.model,
+        entries.push(message.role === "user" ? { id, role: "user", text, ...(at && { at }) } : {
+          id, role: "assistant", text, modelId: message.model, ...(at && { at }),
         })
       }
     }
@@ -138,7 +138,10 @@ function activity(history: readonly SessionEntry[], partial?: Message, toolResul
     }
   }
   for (const entry of history) {
-    if (entry.type === "message") addMessage(entry.message, entry.id)
+    if (entry.type === "message") {
+      const at = Date.parse(entry.timestamp)
+      addMessage(entry.message, entry.id, Number.isFinite(at) ? at : undefined)
+    }
     if (entry.type === "custom" && entry.customType === turnChangesType) {
       const files = storedTurnChanges(entry).map(({ patch: _patch, ...file }) => file)
       if (files.length) entries.push({ id: entry.id, role: "changes", files })

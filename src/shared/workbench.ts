@@ -27,8 +27,9 @@ export interface ChangedFile {
 }
 
 export type Activity =
-  | { id: string; role: "user"; text: string }
-  | { id: string; role: "assistant"; text: string; modelId: string }
+  /** `at` is the entry's wall clock time in ms, used for the timestamp under the message. */
+  | { id: string; role: "user"; text: string; at?: number }
+  | { id: string; role: "assistant"; text: string; modelId: string; at?: number }
   | { id: string; role: "assistant-status"; text: string }
   | { id: string; role: "changes"; files: ChangedFile[] }
   | {
@@ -42,7 +43,7 @@ export type Activity =
 
 export type TurnChanges = Extract<Activity, { role: "changes" }>
 
-export type Theme = "light" | "dark"
+export type Theme = "light" | "dark" | "system"
 
 export interface TurnCommitPreview {
   branch: string
@@ -60,6 +61,12 @@ export interface Approval {
 export interface HistoryPage {
   entries: Activity[]
   before: string | null
+}
+
+/** Fonts the whole workbench uses; empty fields keep the built-in stacks. */
+export interface WorkbenchAppearance {
+  fontFamily: string
+  monoFontFamily: string
 }
 
 /** The agent instructions shown in settings; the body is stored as `AGENTS.md` on disk. */
@@ -99,7 +106,13 @@ export interface TaskView extends TaskUpdate {
 }
 
 export interface WorkbenchApi {
-  getState(): Promise<{ workspaces: Workspace[]; tasks: TaskSummary[]; providers: ProviderView[]; user: string }>
+  getState(): Promise<{
+    workspaces: Workspace[]
+    tasks: TaskSummary[]
+    providers: ProviderView[]
+    user: string
+    appearance: WorkbenchAppearance
+  }>
   addWorkspace(): Promise<Workspace | null>
   createTask(workspace: string): Promise<TaskUpdate>
   deleteTask(taskId: string): Promise<void>
@@ -126,6 +139,9 @@ export interface WorkbenchApi {
   steerTask(taskId: string, prompt: string, mode: "steer" | "followUp"): Promise<TaskUpdate>
   /** Drops one queued instruction, keeping the rest in order. */
   removeQueuedTask(taskId: string, mode: "steer" | "followUp", text: string): Promise<TaskUpdate>
+  /** Sets the display name in the sidebar footer; an empty name falls back to the system account. */
+  saveProfile(name: string): Promise<{ user: string }>
+  saveAppearance(appearance: WorkbenchAppearance): Promise<WorkbenchAppearance>
   getAgentPrompt(): Promise<AgentPrompt>
   saveAgentPrompt(prompt: SaveAgentPromptInput): Promise<AgentPrompt>
   saveProvider(provider: SaveProviderInput): Promise<ProviderView>

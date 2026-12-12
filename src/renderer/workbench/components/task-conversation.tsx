@@ -1,4 +1,4 @@
-import { FileDiff, LoaderCircle } from "lucide-react";
+import { Check, Copy, FileDiff, LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Approval, TurnChanges, WorkbenchApi } from "../../../shared/workbench.ts";
 import { Button } from "../../components/button.tsx";
@@ -15,6 +15,70 @@ import { TurnChangesRow } from "./turn-changes.tsx";
 interface TaskConversationProps {
   api: WorkbenchApi;
   taskId: string;
+}
+
+function clock(at: number | undefined) {
+  if (!at) return null
+  const date = new Date(at)
+  return date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false })
+}
+
+async function copyMessage(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    const area = document.createElement("textarea")
+    area.value = text
+    area.setAttribute("readonly", "")
+    area.style.position = "fixed"
+    area.style.opacity = "0"
+    document.body.append(area)
+    area.select()
+    document.execCommand("copy")
+    area.remove()
+  }
+}
+
+/**
+ * The copy button stays visible on replies and hovers on user messages; the time always hovers.
+ * Replies read copy → time, user messages time → copy.
+ */
+function MessageMeta({ text, at, persistent = false, timeFirst = false }: {
+  text: string; at?: number; persistent?: boolean; timeFirst?: boolean
+}) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const hover = "opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100 focus-visible:opacity-100";
+  const copy = (
+    <button
+      key="copy"
+      type="button"
+      aria-label={copied ? "已复制" : "复制消息"}
+      title={copied ? "已复制" : "复制消息"}
+      onClick={() => {
+        void copyMessage(text).then(() => setCopied(true), () => {});
+      }}
+      className={`grid size-5 place-items-center rounded hover:bg-accent-soft hover:text-ink focus-visible:-outline-offset-1 ${persistent ? "" : hover}`}
+    >
+      {copied
+        ? <Check size={12} aria-hidden="true" className="text-positive" />
+        : <Copy size={12} aria-hidden="true" />}
+    </button>
+  );
+  const time = clock(at) ? (
+    <time key="time" dateTime={at ? new Date(at).toISOString() : undefined} className={`tabular-nums ${hover}`}>
+      {clock(at)}
+    </time>
+  ) : null;
+  return (
+    <div className="mt-1 flex items-center gap-1 text-[11px] text-muted">
+      {timeFirst ? [time, copy] : [copy, time]}
+    </div>
+  );
 }
 
 function ApprovalCard({
@@ -145,14 +209,18 @@ export function TaskConversation({ api, taskId, viewport, onContentChange, onOpe
     }
     if (item.role === "user") {
       return (
-        <li key={item.id} className="ml-auto max-h-80 overflow-auto min-w-0 max-w-[88%] rounded-2xl bg-surface px-4 py-2.5 text-sm leading-7 whitespace-pre-wrap wrap-anywhere">
-          {item.text}
+        <li key={item.id} className="group/message flex min-w-0 flex-col items-end">
+          <div className="ml-auto max-h-80 min-w-0 max-w-[88%] overflow-auto rounded-2xl bg-surface px-4 py-2.5 text-sm leading-7 whitespace-pre-wrap wrap-anywhere">
+            {item.text}
+          </div>
+          <MessageMeta text={item.text} at={item.at} timeFirst />
         </li>
       );
     }
     return (
-      <li key={item.id} className="min-w-0">
+      <li key={item.id} className="group/message min-w-0">
         <MarkdownMessage text={item.text} streaming={item.id === streamingId} />
+        <MessageMeta text={item.text} at={item.at} persistent />
       </li>
     );
   }, [onOpenChanges]);

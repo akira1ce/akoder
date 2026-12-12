@@ -305,7 +305,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
           <div className="flex min-h-full flex-col">
             <WorkbenchHeader task={task} leading={sidebarOpen ? undefined : (
               <Button variant="ghost" size="sm" icon={<PanelLeftOpen />} aria-label="展开侧边栏" title="展开侧边栏（⌘B）"
-                className="size-9" onClick={() => setSidebarOpen(true)} />
+                className="size-[36px]" onClick={() => setSidebarOpen(true)} />
             )}>
               {taskId && (
                 <Button
@@ -317,7 +317,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
                   title="右侧面板（⌘L）"
                   aria-pressed={panelOpen}
                   aria-controls="workbench-panel"
-                  className="aria-pressed:bg-accent-soft"
+                  className="size-[32px] aria-pressed:bg-accent-soft"
                   onClick={togglePanel}
                 />
               )}

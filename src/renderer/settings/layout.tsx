@@ -1,7 +1,6 @@
-import { ArrowLeft, ScrollText, Server } from "lucide-react"
+import { ArrowLeft, Palette, ScrollText, Server, UserRound } from "lucide-react"
 import { Link, NavLink, Outlet } from "react-router"
 import { Button } from "../components/button.tsx"
-import { ThemeToggle } from "../components/theme-toggle.tsx"
 import { TitleBar } from "../components/title-bar.tsx"
 
 export function SettingsLayout() {
@@ -19,10 +18,19 @@ export function SettingsLayout() {
               asChild
               variant="ghost"
               size="sm"
-              icon={<Server className="text-muted" />}
+              icon={<Palette className="text-muted" />}
               className="w-full justify-start text-[13px] font-medium aria-[current=page]:bg-accent-soft focus-visible:-outline-offset-2"
             >
-              <NavLink to="/settings" end>模型供应商</NavLink>
+              <NavLink to="/settings/appearance">外观</NavLink>
+            </Button>
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              icon={<UserRound className="text-muted" />}
+              className="mt-1 w-full justify-start text-[13px] font-medium aria-[current=page]:bg-accent-soft focus-visible:-outline-offset-2"
+            >
+              <NavLink to="/settings/profile">个人资料</NavLink>
             </Button>
             <Button
               asChild
@@ -33,9 +41,17 @@ export function SettingsLayout() {
             >
               <NavLink to="/settings/agent">系统提示词</NavLink>
             </Button>
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              icon={<Server className="text-muted" />}
+              className="mt-1 w-full justify-start text-[13px] font-medium aria-[current=page]:bg-accent-soft focus-visible:-outline-offset-2"
+            >
+              <NavLink to="/settings" end>模型供应商</NavLink>
+            </Button>
           </nav>
         </div>
-        <ThemeToggle className="mt-auto" />
       </aside>
       <main className="min-h-0 min-w-0 overflow-y-auto px-4 sm:px-6">
         <Outlet />
