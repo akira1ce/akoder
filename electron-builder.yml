@@ -34,11 +34,16 @@ mac:
   # Distribution is a notarized DMG outside the App Store: the shell/git tools need
   # `/usr/bin/sandbox-exec` to spawn children, which App Sandbox forbids.
   #
-  # `identity: null` keeps local builds unsigned: this machine only has an Apple
-  # Development certificate, and auto-discovery makes codesign wait on a keychain
-  # prompt that never resolves in a headless build. Remove this line once a
-  # Developer ID + notarization credentials exist (see TODO.md T1).
-  identity: null
+  # Signing: electron-builder uses the local identity it finds (an Apple Development
+  # certificate is enough for LaunchServices to route the `akoder://` URL scheme from
+  # Vibe Island; notarization only matters for downloads). Build unsigned with
+  # CSC_IDENTITY_AUTO_DISCOVERY=false, or pick one with CSC_NAME=<identity>.
+  hardenedRuntime: false
+  extendInfo:
+    CFBundleURLTypes:
+      - CFBundleURLName: com.akoder.app
+        CFBundleURLSchemes:
+          - akoder
   target:
     - target: dmg
       arch:

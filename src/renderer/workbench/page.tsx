@@ -1,5 +1,5 @@
 import { FileDiff, FolderPlus, Plus } from "lucide-react"
-import { useCallback, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { TurnChanges, WorkbenchApi } from "../../shared/workbench.ts"
 import { Button } from "../components/button.tsx"
 import { errorText } from "../error-text.ts"
@@ -52,6 +52,17 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   }, [taskId, scrollToLatest])
 
   useLayoutEffect(() => { scrollToLatest() }, [diffOpen, diffSize, scrollToLatest])
+
+  // A Vibe Island jump rule (or a notification) asks for one session by URL.
+  useEffect(() => {
+    function show(id: string) {
+      setDiff(null)
+      workbenchActions.select({ kind: "session", id })
+    }
+    const unsubscribe = api.onFocusTask(show)
+    void api.consumeFocusRequest().then((id) => { if (id) show(id) })
+    return unsubscribe
+  }, [api])
 
   async function addWorkspace() {
     if (pending) return

@@ -23,7 +23,16 @@ npm run dev
 
 文件搜索使用 ripgrep。Pi SDK 会查找本机的 `rg`，需要时将它安装到应用的数据目录。
 
-装了 [Vibe Island](https://vibeisland.app/)（direct download 版，1.0.53 或更新）时，会话状态会同步到刘海：任务开始、工具调用、完成/失败、等待确认都会更新对应的卡片，删除会话时卡片消失。集成方式是一条 `~/.vibe-island/bin/vibe-island-bridge` 命令，没装就整个不生效，不影响任务。App 内部另有轻量提示：当另一个会话在后台完成或等待确认时，右下角出现一条可点击的提示，8 秒后自动消失。
+装了 [Vibe Island](https://vibeisland.app/)（direct download 版，1.0.53 或更新）时，会话状态会同步到刘海：任务开始、工具调用、完成/失败、等待确认都会更新对应的卡片，删除会话时卡片消失。集成方式是一条 `~/.vibe-island/bin/vibe-island-bridge` 命令，没装就整个不生效，不影响任务。首次启动会把 `~/.vibe-island/integrations/akoder.json` 写好（只在缺失时写），其中包含点击回跳规则 `akoder://task/{raw_session_id}`。App 内部另有轻量提示：当另一个会话在后台完成或等待确认时，右下角出现一条可点击的提示，8 秒后自动消失。
+
+点击刘海卡片能否回到具体会话，取决于安装包是否声明并注册了 `akoder://` URL scheme：`electron-builder.yml` 的 `mac.extendInfo.CFBundleURLTypes` 已声明，打包后把 `.app` 放到 `/Applications` 或 `~/Applications` 再打开一次即可注册（也可以 `lsregister -f` 手动注册）。签名只需要本机的 Apple Development 证书——LaunchServices 认的是有效签名，不是公证；本机自己 build 的包没有 quarantine，不会被 Gatekeeper 拦。
+
+如果 keychain 里有两张同名的 Apple Development 证书，electron-builder 会报 `ambiguous`；用 `npm run dist:local`：先出未签名包，再用证书 SHA 补签（SHA 不会歧义）。验证方式：
+
+```sh
+codesign --verify --deep --strict dist/mac-arm64/Akoder.app   # 应无输出
+open "akoder://task/<会话 uuid>"                                # 应把 Akoder 提到前台并选中该会话
+```
 
 ```sh
 npm test
@@ -36,8 +45,9 @@ npm start
 使用 electron-builder，配置在 [electron-builder.yml](electron-builder.yml)，图标在 [build](build)（`icon.icns` 给 macOS，`icon.png` 与 `icons/` 给 Linux/Windows）。
 
 ```sh
-npm run dist:dir   # 只出未压缩的 .app，用于本地验证
-npm run dist       # 出 macOS dmg（arm64 + x64）
+npm run dist:dir     # 只出未压缩的 .app，用于本地验证
+npm run dist:local   # 同上，但用本机证书 SHA 补签（证书重名时用这个）
+npm run dist         # 出 macOS dmg（arm64 + x64）
 ```
 
 几点约定：

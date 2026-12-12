@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process"
-import { existsSync } from "node:fs"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import type { TaskEvent } from "./tasks.ts"
 
 /**
@@ -41,6 +41,28 @@ export function toVibeIslandEvent(task: { id: string; workspace: string }, event
 
 export function vibeIslandAvailable() {
   return existsSync(bridge)
+}
+
+/**
+ * The optional manifest that gives the card its name and sends a click back to the exact session.
+ * Written once, and never over an existing file: it is the user's to edit.
+ */
+export const manifest = {
+  displayName: "Akoder",
+  bundleIdentifier: "com.akoder.app",
+  jumpRule: { method: "urlScheme", template: "akoder://task/{raw_session_id}" },
+}
+
+export function ensureVibeIslandManifest() {
+  if (!vibeIslandAvailable()) return
+  const file = join(homedir(), ".vibe-island", "integrations", `${source}.json`)
+  if (existsSync(file)) return
+  try {
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n")
+  } catch {
+    // A missing manifest only costs the display name and the jump rule.
+  }
 }
 
 let queue: Promise<void> = Promise.resolve()

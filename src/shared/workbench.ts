@@ -108,4 +108,8 @@ export interface WorkbenchApi {
   deleteProvider(providerId: string): Promise<void>
   setTheme(theme: Theme): Promise<void>
   onTaskUpdate(listener: (task: TaskUpdate) => void): () => void
+  /** Sent when a notification or an `akoder://` URL asks for a session. */
+  onFocusTask(listener: (taskId: string) => void): () => void
+  /** Takes the session such a request asked for before this renderer existed, clearing it. */
+  consumeFocusRequest(): Promise<string | null>
 }

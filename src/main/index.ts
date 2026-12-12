@@ -1,9 +1,10 @@
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell } from "electron"
+import { taskIdFromUrl } from "./akoder-url.ts"
 import { Settings } from "./settings.ts"
 import type { TaskEvent } from "./tasks.ts"
-import { notifyVibeIsland, toVibeIslandEvent } from "./vibe-island.ts"
+import { ensureVibeIslandManifest, notifyVibeIsland, toVibeIslandEvent } from "./vibe-island.ts"
 
 const background = { light: "#ffffff", dark: "#1b1b1f" } as const
 
@@ -11,6 +12,8 @@ const background = { light: "#ffffff", dark: "#1b1b1f" } as const
 app.setAppUserModelId("com.akoder.app")
 
 let window: BrowserWindow | undefined
+/** A task a URL or notification asked for before the window could take it. */
+let pendingFocus: string | null = null
 
 function openWindow() {
   const dark = nativeTheme.shouldUseDarkColors
@@ -80,6 +83,7 @@ async function start() {
   const savedTheme = settings.current.theme
   if (savedTheme === "light" || savedTheme === "dark") nativeTheme.themeSource = savedTheme
   const providers = await Providers.open(settings, safeStorage)
+  ensureVibeIslandManifest()
   const tasks = await Tasks.open(storage, providers, (task) => {
     const contents = window?.webContents
     if (contents && !contents.isDestroyed()) contents.send("workbench:taskUpdate", task)
@@ -102,6 +106,11 @@ async function start() {
     return tasks.rename(text(id), title)
   })
   handle("getTask", (id) => tasks.get(text(id)))
+  handle("consumeFocusRequest", () => {
+    const taskId = pendingFocus
+    pendingFocus = null
+    return taskId
+  })
   handle("getTaskHistory", (id, before) => tasks.getHistory(text(id), text(before)))
   handle("getChangeDiff", (id, changesId, fileId) => tasks.getChangeDiff(text(id), text(changesId), text(fileId)))
   handle("previewTurnCommit", (id, changesId) => tasks.previewTurnCommit(text(id), text(changesId)))
@@ -141,10 +150,44 @@ async function start() {
   })
 }
 
+/** Bring a session into view, reopening the window when it was closed. */
+async function focusTask(taskId: string) {
+  pendingFocus = taskId
+  const desktop = window && !window.isDestroyed() ? window : await openWindow().catch(() => undefined)
+  if (!desktop) return
+  if (desktop.isMinimized()) desktop.restore()
+  desktop.show()
+  desktop.focus()
+  if (!desktop.webContents.isDestroyed()) desktop.webContents.send("workbench:focusTask", taskId)
+}
+
+/**
+ * `akoder://task/<id>`, opened by a Vibe Island jump rule. macOS delivers it before the window
+ * exists on a cold start, so the task waits in `pendingFocus` until the renderer asks for it.
+ */
+function handleOpenUrl(value: string) {
+  const taskId = taskIdFromUrl(value)
+  if (!taskId) return
+  const desktop = window
+  if (!desktop || desktop.isDestroyed()) {
+    pendingFocus = taskId
+    return
+  }
+  void focusTask(taskId)
+}
+
 function showStartupError(error: unknown) {
+  // Packaged builds have no terminal, so the message must reach a log as well as the dialog.
+  console.error("Akoder 无法启动", error)
   dialog.showErrorBox("Akoder 无法启动", error instanceof Error ? error.message : String(error))
   app.quit()
 }
+
+if (app.isPackaged) app.setAsDefaultProtocolClient("akoder")
+app.on("open-url", (event, url) => {
+  event.preventDefault()
+  handleOpenUrl(url)
+})
 
 if (app.requestSingleInstanceLock()) {
   app.on("second-instance", () => {

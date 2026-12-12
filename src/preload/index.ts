@@ -28,6 +28,12 @@ const workbench: WorkbenchApi = {
     ipcRenderer.on("workbench:taskUpdate", receive)
     return () => ipcRenderer.removeListener("workbench:taskUpdate", receive)
   },
+  onFocusTask: (listener) => {
+    const receive = (_event: IpcRendererEvent, taskId: string) => listener(taskId)
+    ipcRenderer.on("workbench:focusTask", receive)
+    return () => ipcRenderer.removeListener("workbench:focusTask", receive)
+  },
+  consumeFocusRequest: () => ipcRenderer.invoke("workbench:consumeFocusRequest"),
 }
 
 contextBridge.exposeInMainWorld("akoder", workbench)
