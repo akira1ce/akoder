@@ -12,7 +12,6 @@ import { ThemeToggle } from "../../components/theme-toggle.tsx"
 import { errorText } from "../../error-text.ts"
 import { taskStatus } from "../constant.ts"
 import { useWorkbench } from "../store.ts"
-import { SessionSearch } from "./session-search.tsx"
 
 export interface WorkspaceSidebarHandle {
   reveal(path: string): void
@@ -29,6 +28,7 @@ interface SidebarProps {
   deleteTask(id: string): Promise<void>
   renameTask(id: string, title: string): Promise<void>
   removeWorkspace(path: string): Promise<void>
+  onSearch(): void
   width: number
   onResize(width: number): void
   onCollapse(): void
@@ -113,12 +113,11 @@ function RowMenuItem({ icon, danger, onSelect, children }: {
 
 export function WorkspaceSidebar({
   taskId, workspacePath, canCreate, addingWorkspace, addWorkspace, selectTask, createTask, deleteTask, renameTask, removeWorkspace,
-  width, onResize, onCollapse, ref,
+  onSearch, width, onResize, onCollapse, ref,
 }: SidebarProps) {
   const user = useWorkbench((state) => state.user)
   const workspaces = useWorkbench((state) => state.workspaces)
   const tasks = useWorkbench((state) => state.tasks)
-  const [searching, setSearching] = useState(false)
   const drag = useRef<{ start: number; width: number } | null>(null)
   const [collapsed, setCollapsed] = useState(storedCollapsed)
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null)
@@ -133,17 +132,6 @@ export function WorkspaceSidebar({
     if (group) group.push(task)
     else sessions.set(task.workspace, [task])
   }
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey) return
-      if (event.key.toLowerCase() !== "k") return
-      event.preventDefault()
-      setSearching(true)
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
 
   useEffect(() => {
     try {
@@ -213,7 +201,7 @@ export function WorkspaceSidebar({
         </button>
       </div>
       <div className="mt-1.5 flex shrink-0 flex-col">
-        <SidebarAction icon={<Search />} label="搜索会话" hint="⌘K" onClick={() => setSearching(true)} />
+        <SidebarAction icon={<Search />} label="搜索会话" hint="⌘K" onClick={onSearch} />
         <SidebarAction
           icon={<Plus />}
           label="新建会话"
@@ -390,13 +378,6 @@ export function WorkspaceSidebar({
           else return
           event.preventDefault()
         }}
-      />
-      <SessionSearch
-        open={searching}
-        onOpenChange={setSearching}
-        tasks={tasks}
-        workspaces={workspaces}
-        onSelect={selectTask}
       />
       <DeleteDialog label="删除会话" ref={deleteDialogRef} onDelete={deleteTask} />
       <DeleteDialog label="移除工作区" ref={removeWorkspaceRef} onDelete={removeWorkspace} />

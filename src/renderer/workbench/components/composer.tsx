@@ -1,5 +1,5 @@
 import { ArrowUp, CornerDownLeft, Square, Trash2 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Link } from "react-router"
 import { useShallow } from "zustand/react/shallow"
 import type { ModelRef } from "../../../shared/providers.ts"
@@ -41,43 +41,15 @@ export function Composer({ api, taskId }: ComposerProps) {
   const canCompact = Boolean(selected) && (context?.tokens ?? 0) > 0 && !active && !draft.pending
   const canCancel = active && (!draft.pending || draft.pending === "compact")
   const [steerMode, setSteerMode] = useState<"steer" | "followUp">("followUp")
-  // `⇧⌘M` in a dev build shows sample queued instructions, so the layout can be checked without
-  // running a real turn.
-  const [mock, setMock] = useState(() => import.meta.env.DEV && localStorage.getItem("akoder:mock-queue") === "1")
-  const [mockItems, setMockItems] = useState<{ text: string; mode: "steer" | "followUp" }[]>([
-    { text: "顺便把 README 更新一下", mode: "followUp" },
-    { text: "这个名字改成 useEvent", mode: "steer" },
-  ])
-  const mocked = import.meta.env.DEV && mock
-  const queued = [
+  const queuedItems = [
     ...(queue?.followUp ?? []).map((text) => ({ text, mode: "followUp" as const })),
     ...(queue?.steering ?? []).map((text) => ({ text, mode: "steer" as const })),
   ]
-  const queuedItems = mocked ? mockItems : queued
-  const running = active || mocked
   const actionLabel = active
     ? steerMode === "steer" ? "插入到当前任务" : "排到本轮结束后"
     : "发送指令"
 
-  useEffect(() => {
-    if (!import.meta.env.DEV) return
-    function onKeyDown(event: KeyboardEvent) {
-      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "m") return
-      event.preventDefault()
-      setMock((current) => {
-        localStorage.setItem("akoder:mock-queue", current ? "0" : "1")
-        return !current
-      })
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
-
   async function removeQueued(mode: "steer" | "followUp", text: string) {
-    if (mocked) {
-      setMockItems((current) => current.filter((item) => item.text !== text || item.mode !== mode))
-      return
-    }
     if (!taskId) return
     try {
       workbenchActions.receiveTask(await api.removeQueuedTask(taskId, mode, text))
@@ -141,7 +113,7 @@ export function Composer({ api, taskId }: ComposerProps) {
 
   return (
     <footer className="sticky bottom-0 z-10 shrink-0 bg-canvas px-4 pb-4 sm:px-6 sm:pb-5">
-      {running && queuedItems.length > 0 && (
+      {active && queuedItems.length > 0 && (
         <div className="content-width relative z-0 mx-auto -mb-2 max-w-[740px] rounded-t-2xl border border-b-0 border-line bg-surface px-3 pt-2 pb-3.5">
           <ul aria-label="排队中的指令" className="space-y-px">
             {queuedItems.map((item, index) => (
@@ -173,12 +145,7 @@ export function Composer({ api, taskId }: ComposerProps) {
       <form
         aria-label="任务指令"
         className="content-width relative z-10 rounded-2xl border border-line bg-canvas shadow-xs focus-within:border-focus/65 focus-within:ring-2 focus-within:ring-focus/15"
-        onSubmit={(event) => {
-          event.preventDefault()
-          // The mock exists to look at the layout; it must never spend a real turn.
-          if (mocked) return
-          void submit(active ? "steer" : "send")
-        }}
+        onSubmit={(event) => { event.preventDefault(); void submit(active ? "steer" : "send") }}
       >
         <ComposerInput
           key={taskId}
@@ -198,7 +165,7 @@ export function Composer({ api, taskId }: ComposerProps) {
           {selected && context && (
             <ContextControl context={context} busy={context.compacting || draft.pending === "compact"} disabled={!canCompact} onCompact={() => { void compact() }} />
           )}
-          {running ? (
+          {active ? (
             <div role="group" aria-label="插入方式" className="flex shrink-0 items-center rounded-lg bg-surface p-0.5 text-xs">
               {([["followUp", "本轮结束后"], ["steer", "插一句"]] as const).map(([value, label]) => (
                 <button
@@ -219,7 +186,7 @@ export function Composer({ api, taskId }: ComposerProps) {
               <span className="truncate">Enter 发送 · Shift + Enter 换行</span>
             </p>
           )}
-          {running && (
+          {active && (
             <Button
               htmlType="button"
               variant="outline"
@@ -238,7 +205,7 @@ export function Composer({ api, taskId }: ComposerProps) {
             icon={<ArrowUp className="size-[17px]" strokeWidth={2.3} />}
             aria-label={actionLabel}
             title={actionLabel}
-            className={running ? "rounded-full" : "ml-auto rounded-full"}
+            className={active ? "rounded-full" : "ml-auto rounded-full"}
             disabled={active ? !canSteer : !canSend}
           />
         </div>

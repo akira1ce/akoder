@@ -1,7 +1,7 @@
 import { userInfo } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, shell, type MenuItemConstructorOptions } from "electron"
 import { readAgentPrompt, saveAgentPrompt } from "./agent-prompt.ts"
 import { taskIdFromUrl } from "./akoder-url.ts"
 import { Settings } from "./settings.ts"
@@ -171,6 +171,7 @@ async function start() {
     void tasks.close().finally(() => app.quit())
   })
 
+  installMenu()
   await openWindow()
   app.on("activate", () => {
     if (!window) void openWindow().catch(showStartupError)
@@ -201,6 +202,19 @@ function handleOpenUrl(value: string) {
     return
   }
   void focusTask(taskId)
+}
+
+/**
+ * The default menu carries the standard clipboard accelerators; without it ⌘C/⌘V can be dead in
+ * some inputs. No app-specific items: the renderer owns its own shortcuts.
+ */
+function installMenu() {
+  const template: MenuItemConstructorOptions[] = [
+    ...(process.platform === "darwin" ? [{ role: "appMenu" } as MenuItemConstructorOptions] : []),
+    { role: "editMenu" },
+    { role: "windowMenu" },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
 function showStartupError(error: unknown) {

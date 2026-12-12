@@ -7,12 +7,14 @@ import { errorText } from "../error-text.ts"
 import { Composer } from "./components/composer.tsx"
 import { TaskConversation } from "./components/task-conversation.tsx"
 import { TaskNotices } from "./components/task-notices.tsx"
+import { CommandPalette, type PaletteCommand } from "./components/command-palette.tsx"
 import { PanelPicker, type PanelTool } from "./components/panel-tools.tsx"
 import { PanelTabs } from "./components/panel-tabs.tsx"
 import { ChangesPanel, DiffDivider } from "./components/turn-changes.tsx"
 import { WorkbenchHeader } from "./components/workbench-header.tsx"
 import { WorkspaceSidebar, type WorkspaceSidebarHandle } from "./components/workspace-sidebar.tsx"
 import { latestTurnChanges } from "./conversation.ts"
+import { setProviders, useSettings } from "../settings/store.ts"
 import { useWorkbench, workbenchActions } from "./store.ts"
 
 const sidebarWidthKey = "akoder:sidebar-width"
@@ -49,6 +51,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   const [tool, setTool] = useState<PanelTool["id"] | null>(null)
   const [sidebarWidth, setSidebarWidth] = useState(storedNumber(sidebarWidthKey, 220))
   const [sidebarOpen, setSidebarOpen] = useState(() => storedFlag(sidebarOpenKey, true))
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const navigate = useNavigate()
   const diffButton = useRef<HTMLButtonElement>(null)
   const sidebar = useRef<WorkspaceSidebarHandle>(null)
@@ -131,7 +134,10 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     function onKeyDown(event: KeyboardEvent) {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return
       const key = event.key.toLowerCase()
-      if (key === "b") {
+      if (key === "k") {
+        event.preventDefault()
+        setPaletteOpen((open) => !open)
+      } else if (key === "b") {
         event.preventDefault()
         setSidebarOpen((open) => !open)
       } else if (key === "l" && taskId) {
@@ -208,6 +214,47 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     }
   }
 
+  const providers = useSettings((state) => state.providers)
+  const taskView = useWorkbench((state) => taskId ? state.views[taskId] : undefined)
+  const context = taskView?.context ?? null
+
+  function switchModel(providerId: string, modelId: string) {
+    if (!taskId) return
+    void api.setTaskModel(taskId, { providerId, modelId }).then(workbenchActions.receiveTask, () => {})
+  }
+
+  const paletteCommands: PaletteCommand[] = [
+    {
+      id: "new-session", label: "新建会话", hint: "⌘N", disabled: !workspacePath || pending !== null,
+      run: () => { if (workspacePath) void createTask(workspacePath) },
+    },
+    {
+      id: "toggle-sidebar", label: sidebarOpen ? "收起侧边栏" : "展开侧边栏", hint: "⌘B",
+      run: () => setSidebarOpen(!sidebarOpen),
+    },
+    { id: "settings", label: "打开设置", hint: "⌘,", run: () => navigate("/settings") },
+    { id: "add-workspace", label: "添加工作区", disabled: pending !== null, run: () => { void addWorkspace() } },
+    ...(taskId ? [
+      { id: "changes", label: "打开变更面板", hint: "⇧⌘D", run: () => openTool("changes") },
+      {
+        id: "compact", label: "压缩上下文", hint: context?.tokens ? `≈${context.tokens}` : undefined,
+        disabled: !context || (context.tokens ?? 0) === 0 || busy,
+        run: () => { void api.compactTask(taskId).catch(() => {}) },
+      },
+      ...providers.filter((provider) => provider.configured).flatMap((provider) => provider.models.map((model) => ({
+        id: `model:${provider.id}:${model.id}`,
+        label: `切换模型：${model.name} · ${provider.name}`,
+        disabled: busy,
+        run: () => switchModel(provider.id, model.id),
+      }))),
+    ] : []),
+  ]
+
+  const paletteSessions = useWorkbench((state) => state.tasks).map((item) => {
+    const name = useWorkbench.getState().workspaces.find((workspace) => workspace.path === item.workspace)?.name
+    return { id: item.id, label: item.title, workspace: name ?? item.workspace }
+  })
+
   const panelTabs = (
     <PanelTabs
       open={tabs}
@@ -241,6 +288,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
           setDiff(null)
           workbenchActions.removeWorkspace(path)
         }}
+        onSearch={() => setPaletteOpen(true)}
         width={sidebarWidth}
         onResize={(value) => setSidebarWidth(Math.min(maxSidebar, Math.max(minSidebar, Math.round(value))))}
         onCollapse={() => setSidebarOpen(false)}
@@ -328,6 +376,13 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
           </>
         )}
       </div>
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        commands={paletteCommands}
+        sessions={paletteSessions}
+        onSelectSession={(id) => { setCreateError(null); setDiff(null); workbenchActions.select({ kind: "session", id }) }}
+      />
       <TaskNotices />
     </div>
   )
