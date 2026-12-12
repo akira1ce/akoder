@@ -65,6 +65,11 @@ function handle(channel: string, callback: (...args: unknown[]) => unknown) {
   })
 }
 
+function textValue(value: unknown): string {
+  if (typeof value !== "string") throw new Error("无效的内容")
+  return value
+}
+
 function text(value: unknown): string {
   if (typeof value !== "string" || !value.trim()) throw new Error("输入不能为空")
   return value.trim()
@@ -132,6 +137,14 @@ async function start() {
   handle("compactTask", (id) => tasks.compact(text(id)))
   handle("runTask", (id, prompt) => tasks.start(text(id), text(prompt)))
   handle("cancelTask", (id) => tasks.cancel(text(id)))
+  handle("steerTask", (id, prompt, mode) => {
+    if (mode !== "steer" && mode !== "followUp") throw new Error("无效的插入方式")
+    return tasks.steer(text(id), text(prompt), mode)
+  })
+  handle("removeQueuedTask", (id, mode, content) => {
+    if (mode !== "steer" && mode !== "followUp") throw new Error("无效的插入方式")
+    return tasks.removeQueued(text(id), mode, textValue(content))
+  })
   handle("replyToApproval", (id, approvalId, approved) => {
     if (typeof approved !== "boolean") throw new Error("无效的审批结果")
     tasks.reply(text(id), text(approvalId), approved)

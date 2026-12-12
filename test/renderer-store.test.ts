@@ -20,6 +20,7 @@ const first: TaskUpdate = {
   entries: [{ id: "reply", role: "assistant", text: "最新回复", modelId: "latest" }],
   approval: null,
   truncated: false,
+  queue: { steering: [], followUp: [] },
   error: null,
 }
 

@@ -84,6 +84,10 @@ interface Task {
   truncated?: boolean
   /** Whether the "a session opened" event already went out. */
   announced?: boolean
+  /** Instructions typed during a turn, as the session reports them. */
+  queue: { steering: string[]; followUp: string[] }
+  /** Instructions that arrived before the session existed; flushed once it does. */
+  pendingSteer?: { text: string; mode: "steer" | "followUp" }[]
   error: string | null
 }
 
@@ -291,6 +295,7 @@ export class Tasks {
     }
     const task: Task = {
       id, workspace, createdAt, model, history, error: null, revision: 0, writing: false, toolResults: new Map(),
+      queue: { steering: [], followUp: [] },
       title: savedTitle ?? (first && promptTitle(first.content)),
       contextTokens: history.getLeafId() === null ? 0 : undefined,
     }
@@ -450,6 +455,10 @@ export class Tasks {
       entries,
       approval: task.pending?.request ?? null,
       truncated: task.truncated ?? false,
+      queue: {
+        steering: [...(task.pendingSteer ?? []).filter((item) => item.mode === "steer").map((item) => item.text), ...task.queue.steering],
+        followUp: [...(task.pendingSteer ?? []).filter((item) => item.mode === "followUp").map((item) => item.text), ...task.queue.followUp],
+      },
       error: task.error,
     }
   }
@@ -721,6 +730,9 @@ export class Tasks {
           }
         }
       }
+      if (event.type === "queue_update") {
+        task.queue = { steering: [...event.steering], followUp: [...event.followUp] }
+      }
       if (event.type === "tool_execution_start") {
         this.emit(task, { kind: "tool", phase: "start", name: event.toolName })
       }
@@ -776,6 +788,10 @@ export class Tasks {
     try {
       session = await this.session(task, model)
       if (signal.aborted) return
+      for (const item of task.pendingSteer ?? []) {
+        await (item.mode === "steer" ? session.steer(item.text) : session.followUp(item.text))
+      }
+      task.pendingSteer = undefined
       await session.prompt(prompt)
       const last = session.messages.at(-1)
       if (last?.role === "assistant" && last.stopReason === "error") {
@@ -804,6 +820,8 @@ export class Tasks {
       // A "length" stop ends the turn without an error, so the answer can silently
       // disappear (reasoning models spend the whole output budget on thinking).
       if (task.turn?.stopReason === "length") task.truncated = true
+      task.queue = { steering: [], followUp: [] }
+      task.pendingSteer = undefined
       if (!signal.aborted) {
         let message = ""
         try {
@@ -887,6 +905,51 @@ export class Tasks {
     const { pending } = this.record(id)
     if (!pending || pending.request.id !== approvalId) throw new Error("这次确认已结束")
     pending.settle(approved)
+  }
+
+  /** Adds an instruction to the running turn instead of queueing a new one. */
+  async steer(id: string, input: string, mode: "steer" | "followUp" = "steer"): Promise<TaskUpdate> {
+    const task = this.record(id)
+    const prompt = input.trim()
+    if (!prompt) throw new Error("请输入要插入的内容")
+    if (!task.controller) throw new Error("当前没有运行中的任务")
+    // The session is created a moment after the turn starts; hold the text until it is there.
+    if (!task.session) task.pendingSteer = [...(task.pendingSteer ?? []), { text: prompt, mode }]
+    else await (mode === "steer" ? task.session.steer(prompt) : task.session.followUp(prompt))
+    return this.publish(task)
+  }
+
+  clearQueue(id: string): TaskUpdate {
+    const task = this.record(id)
+    task.session?.clearQueue()
+    task.pendingSteer = undefined
+    task.queue = { steering: [], followUp: [] }
+    return this.publish(task)
+  }
+
+  /** Drops one queued instruction: the pre-session buffer first, otherwise rebuild the SDK queue. */
+  async removeQueued(id: string, mode: "steer" | "followUp", text: string): Promise<TaskUpdate> {
+    const task = this.record(id)
+    const pending = task.pendingSteer ?? []
+    const at = pending.findIndex((item) => item.mode === mode && item.text === text)
+    if (at >= 0) {
+      task.pendingSteer = [...pending.slice(0, at), ...pending.slice(at + 1)]
+      return this.publish(task)
+    }
+
+    const session = task.session
+    if (!session) return this.publish(task)
+    const queued = session.clearQueue()
+    let dropped = false
+    for (const item of queued.steering) {
+      if (!dropped && mode === "steer" && item === text) { dropped = true; continue }
+      await session.steer(item)
+    }
+    for (const item of queued.followUp) {
+      if (!dropped && mode === "followUp" && item === text) { dropped = true; continue }
+      await session.followUp(item)
+    }
+    return this.publish(task)
   }
 
   async cancel(id: string) {

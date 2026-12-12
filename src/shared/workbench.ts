@@ -89,6 +89,8 @@ export interface TaskUpdate extends TaskSummary {
   approval: Approval | null
   /** Set when the last turn stopped at the model's output limit instead of finishing. */
   truncated: boolean
+  /** Messages typed while the turn was running, waiting to be delivered. */
+  queue: { steering: string[]; followUp: string[] }
   error: string | null
 }
 
@@ -117,6 +119,13 @@ export interface WorkbenchApi {
   runTask(taskId: string, prompt: string): Promise<TaskUpdate>
   cancelTask(taskId: string): Promise<void>
   replyToApproval(taskId: string, approvalId: string, approved: boolean): Promise<void>
+  /**
+   * Adds an instruction to the running turn: `steer` delivers it at the next step,
+   * `followUp` waits until the turn ends.
+   */
+  steerTask(taskId: string, prompt: string, mode: "steer" | "followUp"): Promise<TaskUpdate>
+  /** Drops one queued instruction, keeping the rest in order. */
+  removeQueuedTask(taskId: string, mode: "steer" | "followUp", text: string): Promise<TaskUpdate>
   getAgentPrompt(): Promise<AgentPrompt>
   saveAgentPrompt(prompt: SaveAgentPromptInput): Promise<AgentPrompt>
   saveProvider(provider: SaveProviderInput): Promise<ProviderView>

@@ -19,7 +19,7 @@
 | M1 | 会话改名 | 已验收 |
 | M1 | 工作区移除 | 已实现，待真机验收 |
 | M1 | AGENTS.md / 系统提示 | 已实现，待真机验收 |
-| M2 | 运行中引导（插话） | 待设计 |
+| M2 | 运行中引导（插话） | 已实现，待真机验收 |
 | M2 | 快捷键 + 命令面板 | 待设计 |
 | M3 | 回退 / 分支 | 待设计 |
 | M3 | 跨平台命令能力 | macOS 已重做；Linux / Windows 未做 |
@@ -103,14 +103,14 @@
 
 ## M2 交互## M2 交互
 
-### [ ] T7 运行中引导（插话，UI 参考 Codex）
-- **目标**：任务运行时输入框保持可用；发送即插入当前轮（steer），可排队（followUp）；排队消息在对话里可见可取消；停止仍是显式中断。
-- **改动点**
-  - 主进程 `src/main/tasks.ts`：新增 `steerTask`（`session.steer(text)` 或 `prompt(text, { streamingBehavior })`），透传 `_steeringMessages` / `_followUpMessages` 的排队状态。
-  - `src/shared/workbench.ts`：`Activity` 增加排队/已插入的消息类型。
-  - `src/renderer/workbench/components/composer.tsx`（running 时不禁用输入，按钮语义改为「插入」）、`task-conversation.tsx`（排队消息行 + 取消）、`src/renderer/workbench/constant.ts` 文案。
-- **UI 参考**：Codex 的做法 —— 输入区常驻，正在跑时新消息进队列并以浅色/带「待发送」标记追加在对话末尾；`Esc`/停止按钮才是中断。
-- **验收**：跑长任务时插一句「改用 pnpm」，下一轮工具调用前生效且历史顺序正确；排队两条后可单独取消；中断后排队消息清空且 UI 不残留。
+### [~] T7 运行中引导（插话）
+- **实现**
+  - `src/main/tasks.ts`：`steer(id, text)` 调 `session.steer()` 把指令插进当前轮；若会话还没建好（一轮刚开始），先存到 `pendingSteer`，会话就绪后自动灌进去。`clearQueue(id)` 清空排队。`session` 的 `queue_update` 事件映射成 `TaskUpdate.queue`（steering / followUp），轮次结束时清零。
+  - IPC `steerTask` / `clearTaskQueue` → preload → `WorkbenchApi`。
+  - 输入区：运行中不再禁用输入；`Enter`/发送按钮变成「插入」（默认「立即插入」，可切成「本轮结束后」，走 `followUp`），旁边单独一个「停止」按钮（不再二选一）。排队条移到**输入框上方**（参考 Codex），按插入方式分别计数并可「清空」。
+  - 对话区：排队指令以虚线气泡追加在最后，标注「待插入」/「本轮结束后」。
+- **测试**：`test/tasks.test.ts` 新增一条 —— 运行中插话进入队列、`clearQueue` 清空、轮次结束后队列归零、结束后再插话报「没有运行中的任务」。
+- **待真机验收**：跑长任务时中途插一句「改用 pnpm」，确认下一轮工具调用前生效；插两条后点「清空」；停止按钮仍能中断。
 
 ### [ ] T8 快捷键 + 命令面板
 - **目标**：常用动作有键盘路径：`Cmd/Ctrl+K` 命令面板、`Cmd/Ctrl+Enter` 发送、`Esc` 停止、`Cmd+N` 新会话、`Cmd+Shift+O` 打开工作区、`Cmd+,` 设置。

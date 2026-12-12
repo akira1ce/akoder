@@ -473,6 +473,55 @@ test("deleting the last session removes its history and keeps its workspace regi
   }
 })
 
+test("an instruction typed during a turn is queued and delivered", async () => {
+  const { root, faux, tasks, until, createTask } = await fixture()
+  const release = Promise.withResolvers<void>()
+  try {
+    // One response per model call: the initial turn, the steered step, and the follow-up.
+    faux.setResponses([
+      async () => {
+        await release.promise
+        return fauxAssistantMessage("Done")
+      },
+      fauxAssistantMessage("Steered"),
+      fauxAssistantMessage("Followed up"),
+      fauxAssistantMessage("Extra"),
+    ])
+    const task = await createTask()
+    const finished = until((view) => view.id === task.id && view.status === "idle")
+    const running = until((view) => view.id === task.id && view.status === "running")
+    tasks.start(task.id, "First instruction")
+    await running
+
+    const steered = await tasks.steer(task.id, "改用 pnpm")
+    assert.deepEqual(steered.queue.steering, ["改用 pnpm"])
+    assert.equal(tasks.clearQueue(task.id).queue.steering.length, 0)
+
+    await tasks.steer(task.id, "也要跑测试")
+    assert.deepEqual(tasks.get(task.id).queue.steering, ["也要跑测试"])
+
+    // "followUp" waits for the turn to end instead of interrupting it.
+    const queuedLater = await tasks.steer(task.id, "结束后再看文档", "followUp")
+    assert.deepEqual(queuedLater.queue.followUp, ["结束后再看文档"])
+    assert.deepEqual(queuedLater.queue.steering, ["也要跑测试"])
+
+    // One queued instruction can be dropped without disturbing the rest.
+    await tasks.steer(task.id, "第二条插话")
+    const removed = await tasks.removeQueued(task.id, "steer", "也要跑测试")
+    assert.deepEqual(removed.queue.steering, ["第二条插话"])
+    assert.deepEqual(removed.queue.followUp, ["结束后再看文档"])
+    release.resolve()
+    const done = await finished
+    assert.deepEqual(done.queue, { steering: [], followUp: [] })
+
+    await assert.rejects(tasks.steer(task.id, "太晚了"), /没有运行中的任务/)
+  } finally {
+    release.resolve()
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("cancelling a task waiting for approval leaves the workspace intact", async () => {
   const { root, workspace, faux, tasks, until, createTask } = await fixture()
   try {
