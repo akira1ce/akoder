@@ -7,6 +7,7 @@ import { SettingsLayout } from "./settings/layout.tsx"
 import { AgentSettingsPage } from "./settings/agent-page.tsx"
 import { AppearanceSettingsPage } from "./settings/appearance-page.tsx"
 import { ProfileSettingsPage } from "./settings/profile-page.tsx"
+import { SkillsSettingsPage } from "./settings/skills-page.tsx"
 import { ProviderSettingsPage } from "./settings/providers-page.tsx"
 import { setProviders } from "./settings/store.ts"
 import { applyAppearance, currentTheme } from "./theme.ts"
@@ -79,6 +80,7 @@ export function App({ api }: { api?: WorkbenchApi }) {
           <Route path="agent" element={<AgentSettingsPage api={api} />} />
           <Route path="appearance" element={<AppearanceSettingsPage api={api} />} />
           <Route path="profile" element={<ProfileSettingsPage api={api} />} />
+          <Route path="skills" element={<SkillsSettingsPage api={api} />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

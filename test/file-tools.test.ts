@@ -212,3 +212,24 @@ test("canceling an in-flight approval leaves the target untouched", async (t) =>
   await assert.rejects(execute("write", { path: "example.txt", content: "approved\n" }, controller.signal))
   assert.deepEqual(await readdir(workspace), [])
 })
+
+test("the read tool opens a shared skill outside the workspace but nothing else", async (t) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "akoder-skills-")))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const workspace = join(root, "workspace")
+  const skills = join(root, "agents", "skills", "demo")
+  await mkdir(workspace)
+  await mkdir(skills, { recursive: true })
+  await writeFile(join(skills, "SKILL.md"), "---\nname: demo\n---\nuse me\n")
+  await writeFile(join(root, "secret.txt"), "private\n")
+
+  const tools = createFileTools(workspace, async () => false, undefined, undefined, [join(root, "agents", "skills")])
+  const read = tools.find((tool) => tool.name === "read")
+  assert.ok(read)
+  const run = (path: string) => read.execute("tool-test", { path }, undefined, undefined, { cwd: workspace } as ExtensionToolContext)
+
+  const skill = await run(join(skills, "SKILL.md"))
+  assert.ok(!skill.isError, JSON.stringify(skill.content))
+  assert.match(JSON.stringify(skill.content), /use me/)
+  await assert.rejects(run(join(root, "secret.txt")), /只能访问工作区内的文件/)
+})

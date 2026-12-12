@@ -30,6 +30,7 @@ Electron · React · Pi SDK
 - 🖥 **Read-only shell** — `bash` and read-only `git` queries run inside a macOS Seatbelt sandbox: the project is readable, writes go to `TMPDIR`, there is no network, and credential stores (`~/.ssh`, `~/.codex`, …) are denied
 - 💬 **Steer a running turn** — type while the agent works: send at the next step, or queue it for after the turn; queued instructions are listed above the composer and removable one by one
 - 🧠 **Instructions that stick** — one global `AGENTS.md` edited in Settings, plus any `AGENTS.md` in the workspace, appended to the system prompt
+- 🧩 **Skills, read in place** — every skill under `~/.agents/skills` is listed in the system prompt and loaded with `read` when a task matches; nothing else is scanned, so the prompt stays small; Settings lists them read-only
 - ⌨️ **Keyboard first** — `⌘K` command palette for actions and sessions, `⌘B` sidebar, `⌘L` side panel, `⇧⌘D` changes, `⌘N` new session, `⌘,` settings
 - 🔔 **Out of the way, then out of the app** — in-app notices when another session finishes, and a [Vibe Island](https://vibeisland.app/) notch card that clicks back into the exact session through `akoder://task/<id>`
 - 🎨 **Appearance** — light, dark or system; custom UI and code fonts
@@ -96,4 +97,5 @@ src/
 
 - The shell sandbox is macOS-only; on other platforms the `bash` and `git` tools are not registered.
 - The sandbox is read-only for the project, so `git commit` from the agent fails by design — commits go through the changes panel.
+- `~/.agents/skills` is the only skill source; workspace `.pi/skills` and packages are not scanned.
 - Progress and open work: [TODO.md](TODO.md).

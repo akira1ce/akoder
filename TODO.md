@@ -144,6 +144,7 @@
 
 ## 已完成的小改进
 
+- 技能：只读 `~/.agents/skills`（`additionalSkillPaths`），文件通过 `read` 读取（`createFileTools` 增加只读根目录）；不扫描工作区 `.pi/skills` 与 packages，避免系统提示膨胀。
 - 侧栏：窗口拖拽区、折叠状态记住、每行一个悬停「…」菜单（工作区：复制路径 / 移除工作区；会话：重命名 / 删除）、会话缩进表示层级、运行中状态点呼吸、空工作区给「新建会话」、虚线「添加工作区」、头部无 logo（词标 + 搜索 + 收起）、可拖拽改宽度并记住、底部头像/用户名 + 主题/设置图标。
 
 - 模型没填限制时从 Pi 内置模型目录继承（`src/main/providers.ts` 的 `catalogModel`/`modelConfig`）：`deepseek-flash` 现在自动拿到 1M 上下文 / 384k 输出预算和 DeepSeek 的 compat；目录里没有的模型用 128k / 16k 兜底。界面不再要求填 token。

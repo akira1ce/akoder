@@ -25,6 +25,7 @@ const workbench: WorkbenchApi = {
   removeQueuedTask: (id, mode, text) => ipcRenderer.invoke("workbench:removeQueuedTask", id, mode, text),
   saveProfile: (name) => ipcRenderer.invoke("workbench:saveProfile", name),
   saveAppearance: (appearance) => ipcRenderer.invoke("workbench:saveAppearance", appearance),
+  listSkills: () => ipcRenderer.invoke("workbench:listSkills"),
   getAgentPrompt: () => ipcRenderer.invoke("workbench:getAgentPrompt"),
   saveAgentPrompt: (prompt) => ipcRenderer.invoke("workbench:saveAgentPrompt", prompt),
   saveProvider: (provider) => ipcRenderer.invoke("workbench:saveProvider", provider),

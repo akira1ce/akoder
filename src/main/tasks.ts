@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto"
 import { mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
+import { homedir } from "node:os"
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path"
 import {
   createAgentSession,
@@ -20,6 +21,9 @@ import { createFileTools, listWorkspaceFiles } from "./file-tools.ts"
 import { parseModelRef, type Providers } from "./providers.ts"
 import { storedTurnChanges, summarizeChanges, turnChangesType, type FileCommit } from "./turn-changes.ts"
 import { createTurnCommit, prepareTurnCommit, restoreTurnCommit, type TurnCommitReceipt } from "./turn-git.ts"
+
+/** Skills shared by every agent on this machine; read-only, and the only skill source we load. */
+const userSkillsDirectory = join(homedir(), ".agents", "skills")
 
 type Message = AgentSession["messages"][number]
 type TaskModels = Pick<Providers, "defaultModel" | "getModel">
@@ -696,12 +700,14 @@ export class Tasks {
       cwd: task.workspace, agentDir, settingsManager,
       noExtensions: true, noSkills: true, noThemes: true, noPromptTemplates: true,
       noContextFiles: false,
+      // `noSkills` only drops the default locations; the shared directory is loaded explicitly.
+      additionalSkillPaths: [userSkillsDirectory],
       ...(instructions && { appendSystemPrompt: [instructions] }),
     })
     await resourceLoader.reload()
     const customTools = [
       ...createFileTools(task.workspace, (change, signal) => this.approve(task, change, signal),
-        (change) => task.turn?.commits.push(change), this.attachmentDirectory(task.id)),
+        (change) => task.turn?.commits.push(change), this.attachmentDirectory(task.id), [userSkillsDirectory]),
       ...createCommandTools(task.workspace),
     ]
     const { session } = await createAgentSession({

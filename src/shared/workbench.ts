@@ -63,6 +63,22 @@ export interface HistoryPage {
   before: string | null
 }
 
+export interface SkillSummary {
+  name: string
+  description: string
+  /** The SKILL.md itself. */
+  path: string
+  /** Directory the skill's relative references resolve against. */
+  baseDir: string
+}
+
+export interface SkillsView {
+  directory: string
+  skills: SkillSummary[]
+  /** Files the loader could not read, so a broken skill is visible rather than silent. */
+  problems: string[]
+}
+
 /** Fonts the whole workbench uses; empty fields keep the built-in stacks. */
 export interface WorkbenchAppearance {
   fontFamily: string
@@ -142,6 +158,8 @@ export interface WorkbenchApi {
   /** Sets the display name in the sidebar footer; an empty name falls back to the system account. */
   saveProfile(name: string): Promise<{ user: string }>
   saveAppearance(appearance: WorkbenchAppearance): Promise<WorkbenchAppearance>
+  /** Read-only list of the skills the agent gets, from `~/.agents/skills`. */
+  listSkills(): Promise<SkillsView>
   getAgentPrompt(): Promise<AgentPrompt>
   saveAgentPrompt(prompt: SaveAgentPromptInput): Promise<AgentPrompt>
   saveProvider(provider: SaveProviderInput): Promise<ProviderView>

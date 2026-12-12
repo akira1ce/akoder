@@ -1,4 +1,4 @@
-import { ArrowLeft, Palette, ScrollText, Server, UserRound } from "lucide-react"
+import { ArrowLeft, Boxes, Palette, ScrollText, Server, UserRound } from "lucide-react"
 import { Link, NavLink, Outlet } from "react-router"
 import { Button } from "../components/button.tsx"
 import { TitleBar } from "../components/title-bar.tsx"
@@ -40,6 +40,15 @@ export function SettingsLayout() {
               className="mt-1 w-full justify-start text-[13px] font-medium aria-[current=page]:bg-accent-soft focus-visible:-outline-offset-2"
             >
               <NavLink to="/settings/agent">系统提示词</NavLink>
+            </Button>
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              icon={<Boxes className="text-muted" />}
+              className="mt-1 w-full justify-start text-[13px] font-medium aria-[current=page]:bg-accent-soft focus-visible:-outline-offset-2"
+            >
+              <NavLink to="/settings/skills">技能</NavLink>
             </Button>
             <Button
               asChild

@@ -3,6 +3,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, shell, type MenuItemConstructorOptions } from "electron"
 import { readAgentPrompt, saveAgentPrompt } from "./agent-prompt.ts"
+import { listSkills } from "./skills.ts"
 import { taskIdFromUrl } from "./akoder-url.ts"
 import { Settings } from "./settings.ts"
 import type { TaskEvent } from "./tasks.ts"
@@ -181,6 +182,7 @@ async function start() {
     tasks.reply(text(id), text(approvalId), approved)
   })
 
+  handle("listSkills", () => listSkills())
   handle("getAgentPrompt", () => readAgentPrompt(storage, settings))
   handle("saveAgentPrompt", async (value) => {
     const saved = await saveAgentPrompt(storage, settings, value as SaveAgentPromptInput)

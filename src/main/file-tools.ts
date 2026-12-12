@@ -162,18 +162,26 @@ export async function listWorkspaceFiles(workspace: string) {
   return files.sort()
 }
 
+function covers(scope: string, path: string) {
+  const name = relative(scope, path)
+  return name !== ".." && !name.startsWith(`..${sep}`) && !isAbsolute(name)
+}
+
 export function createFileTools(
   workspace: string,
   approve: (change: FileChange, signal: AbortSignal | undefined) => Promise<boolean>,
   committed?: (change: FileCommit) => void,
   attachments?: string,
+  /** Directories the read tool may open besides the workspace, such as shared skills. */
+  readOnlyRoots: readonly string[] = [],
 ): ToolDefinition[] {
   function locate(path: string, allowMissing = false) {
     return locatePath(workspace, path, allowMissing)
   }
 
   function readScope(path: string) {
-    return attachments && dirname(path) === attachments ? attachments : workspace
+    if (attachments && dirname(path) === attachments) return attachments
+    return readOnlyRoots.find((root) => covers(root, path)) ?? workspace
   }
 
   async function openFile(path: string, scope = workspace) {
