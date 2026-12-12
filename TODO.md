@@ -18,7 +18,7 @@
 | M1 | 完成后通知 | 已验收（Vibe Island + 应用内提示），点击回跳待真机确认 |
 | M1 | 会话改名 | 已验收 |
 | M1 | 工作区移除 | 已实现，待真机验收 |
-| M1 | AGENTS.md / 系统提示 | 待设计 |
+| M1 | AGENTS.md / 系统提示 | 已实现，待真机验收 |
 | M2 | 运行中引导（插话） | 待设计 |
 | M2 | 快捷键 + 命令面板 | 待设计 |
 | M3 | 回退 / 分支 | 待设计 |
@@ -91,15 +91,17 @@
   - `workspace-sidebar.tsx`：工作区「…」菜单加「移除工作区」（危险色），确认弹窗写明「会删除 N 个会话，磁盘文件不受影响」。
 - **测试**：`test/tasks.test.ts` 覆盖 —— 移除后工作区不再登记、会话目录被清理、项目目录仍在、重开实例不复现；会话运行中时移除被拒（`请先停止会话再删除`）。
 - **待真机验收**：侧栏「…」→ 移除工作区 → 确认后工作区与其会话消失，磁盘目录仍在；有会话在跑时提示先停止。
-### [ ] T6 AGENTS.md / 系统提示
-- **目标**：全局与项目级 `AGENTS.md` 参与上下文；`APPEND_SYSTEM.md` 追加系统提示。设置页可编辑。
-- **改动点**：`src/main/tasks.ts` `session()` 里 `noContextFiles: true` 改为 `false`（`resourceLoader` 已支持），确认 `agentDir` 指向 `<userData>/pi`；新增设置路由 `src/renderer/settings/`（读/写 `<agentDir>/AGENTS.md`、`APPEND_SYSTEM.md`，工作区 `AGENTS.md` 提供「在编辑器中打开」）；IPC `readInstructions` / `writeInstructions`。
-- **注意**：pi 安全文档把目录内指令视为不可信输入；这里按你的要求默认全量加载，不做信任弹窗。
-- **验收**：在工作区放一个 `AGENTS.md`（例如「回答用中文」），新会话立即遵守；修改后无需重启（新会话生效即可）；全局与项目级同时存在时项目级生效顺序符合 pi 的约定。
+### [~] T6 AGENTS.md / 系统提示
+- **决定**：系统提示词用「名称 + 说明 + 正文」三段，正文落盘成真正的 `AGENTS.md`，名称/说明留在 `settings.json`；不走 `SYSTEM.md`（那会**替换**掉 pi 内置提示，丢掉工具说明）。
+- **实现**
+  - `src/main/agent-prompt.ts`：读写 `<userData>/pi/AGENTS.md`（原子写），校验名称（必填 ≤80）、说明（≤200）；名称/说明写进 `settings.json` 的 `agent` 字段。
+  - `src/main/tasks.ts` `session()`：读该文件并作为 `appendSystemPrompt` 追加；`noContextFiles` 改为 `false`，工作区的 `AGENTS.md`/`CLAUDE.md` 一起作为上下文文件加载。
+  - 新增 `Tasks.reloadIdleSessions()`：保存后重建空闲会话（正在运行的不打断），下一条消息即生效。
+  - IPC `getAgentPrompt` / `saveAgentPrompt`；设置页新增 `/settings/agent`「系统提示词」（名称、说明、正文、字数/大小、保存并覆盖 AGENTS.md、取消）。
+- **验证**：单测覆盖读写与校验（正文不进 settings.json）；用真实 `Tasks` + faux 模型跑一轮，确认 `systemPrompt` 同时包含全局指令、工作区 `AGENTS.md`，且 pi 的内置提示仍在（长度 3020）。
+- **待真机验收**：设置里填「回答一律使用中文」→ 保存 → 新开一个会话确认生效；改文件后用编辑器直接改内容，重新打开设置页能看到。
 
----
-
-## M2 交互
+## M2 交互## M2 交互
 
 ### [ ] T7 运行中引导（插话，UI 参考 Codex）
 - **目标**：任务运行时输入框保持可用；发送即插入当前轮（steer），可排队（followUp）；排队消息在对话里可见可取消；停止仍是显式中断。

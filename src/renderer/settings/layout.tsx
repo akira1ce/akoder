@@ -1,4 +1,4 @@
-import { ArrowLeft, Server } from "lucide-react"
+import { ArrowLeft, ScrollText, Server } from "lucide-react"
 import { Link, NavLink, Outlet } from "react-router"
 import { Button } from "../components/button.tsx"
 import { ThemeToggle } from "../components/theme-toggle.tsx"
@@ -23,6 +23,15 @@ export function SettingsLayout() {
               className="w-full justify-start text-[13px] font-medium aria-[current=page]:bg-accent-soft focus-visible:-outline-offset-2"
             >
               <NavLink to="/settings" end>模型供应商</NavLink>
+            </Button>
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              icon={<ScrollText className="text-muted" />}
+              className="mt-1 w-full justify-start text-[13px] font-medium aria-[current=page]:bg-accent-soft focus-visible:-outline-offset-2"
+            >
+              <NavLink to="/settings/agent">系统提示词</NavLink>
             </Button>
           </nav>
         </div>

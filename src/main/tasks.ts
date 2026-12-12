@@ -648,6 +648,22 @@ export class Tasks {
     return view
   }
 
+  /** Contents of `<userData>/pi/AGENTS.md`, read per session so an external edit is picked up. */
+  private async instructions() {
+    const text = await readFile(join(dirname(this.directory), "pi", "AGENTS.md"), "utf8").catch(() => "")
+    return text.trim()
+  }
+
+  /** Drops idle sessions so the next message rebuilds them with the current instructions. */
+  reloadIdleSessions() {
+    for (const task of this.records.values()) {
+      if (task.controller || !task.session) continue
+      task.session.dispose()
+      task.session = undefined
+      task.runtime = undefined
+    }
+  }
+
   private async session(task: Task, { runtime, model }: ResolvedModel): Promise<AgentSession> {
     this.checkWorkspace(task.workspace)
     if (await realpath(task.workspace) !== task.workspace) throw new Error("工作目录的位置已变化，请重新选择")
@@ -661,9 +677,14 @@ export class Tasks {
     task.runtime = undefined
     const settingsManager = SettingsManager.inMemory({}, { projectTrusted: false })
     const agentDir = join(this.directory, task.id, "pi")
+    // The global agent instructions live in one file and are appended, not used to replace the
+    // built-in prompt; project `AGENTS.md` files are discovered on top of it.
+    const instructions = await this.instructions()
     const resourceLoader = new DefaultResourceLoader({
       cwd: task.workspace, agentDir, settingsManager,
-      noExtensions: true, noSkills: true, noThemes: true, noPromptTemplates: true, noContextFiles: true,
+      noExtensions: true, noSkills: true, noThemes: true, noPromptTemplates: true,
+      noContextFiles: false,
+      ...(instructions && { appendSystemPrompt: [instructions] }),
     })
     await resourceLoader.reload()
     const customTools = [

@@ -2,9 +2,11 @@ import { userInfo } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell } from "electron"
+import { readAgentPrompt, saveAgentPrompt } from "./agent-prompt.ts"
 import { taskIdFromUrl } from "./akoder-url.ts"
 import { Settings } from "./settings.ts"
 import type { TaskEvent } from "./tasks.ts"
+import type { SaveAgentPromptInput } from "../shared/workbench.ts"
 import { ensureVibeIslandManifest, notifyVibeIsland, toVibeIslandEvent } from "./vibe-island.ts"
 
 const background = { light: "#ffffff", dark: "#1b1b1f" } as const
@@ -135,6 +137,13 @@ async function start() {
     tasks.reply(text(id), text(approvalId), approved)
   })
 
+  handle("getAgentPrompt", () => readAgentPrompt(storage, settings))
+  handle("saveAgentPrompt", async (value) => {
+    const saved = await saveAgentPrompt(storage, settings, value as SaveAgentPromptInput)
+    // Sessions cache their system prompt, so idle ones are rebuilt on the next message.
+    tasks.reloadIdleSessions()
+    return saved
+  })
   handle("saveProvider", (value) => providers.save(value))
   handle("deleteProvider", (id) => providers.delete(text(id)))
   handle("setTheme", async (value) => {
