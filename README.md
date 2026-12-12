@@ -23,6 +23,8 @@ npm run dev
 
 文件搜索使用 ripgrep。Pi SDK 会查找本机的 `rg`，需要时将它安装到应用的数据目录。
 
+装了 [Vibe Island](https://vibeisland.app/)（direct download 版，1.0.53 或更新）时，会话状态会同步到刘海：任务开始、工具调用、完成/失败、等待确认都会更新对应的卡片，删除会话时卡片消失。集成方式是一条 `~/.vibe-island/bin/vibe-island-bridge` 命令，没装就整个不生效，不影响任务。App 内部另有轻量提示：当另一个会话在后台完成或等待确认时，右下角出现一条可点击的提示，8 秒后自动消失。
+
 ```sh
 npm test
 npm run build

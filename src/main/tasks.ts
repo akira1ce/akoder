@@ -23,6 +23,18 @@ import { createTurnCommit, prepareTurnCommit, restoreTurnCommit, type TurnCommit
 
 type Message = AgentSession["messages"][number]
 type TaskModels = Pick<Providers, "defaultModel" | "getModel">
+
+/**
+ * Life cycle moments another layer may mirror outside the workbench (Vibe Island, a tray badge).
+ * `task` always describes the session the event belongs to.
+ */
+export type TaskEvent =
+  | { kind: "started" }
+  | { kind: "prompt"; text: string }
+  | { kind: "tool"; phase: "start" | "end"; name: string }
+  | { kind: "settled"; ok: boolean; message: string }
+  | { kind: "approval"; detail: string }
+  | { kind: "closed" }
 type ResolvedModel = NonNullable<ReturnType<TaskModels["getModel"]>>
 type ToolActivity = Extract<Activity, { role: "tool" }>
 type ToolOutput = Pick<ToolActivity, "text" | "status">
@@ -70,6 +82,8 @@ interface Task {
   timer?: ReturnType<typeof setTimeout>
   /** The last turn hit the model's output limit, so its answer is incomplete. */
   truncated?: boolean
+  /** Whether the "a session opened" event already went out. */
+  announced?: boolean
   error: string | null
 }
 
@@ -212,22 +226,30 @@ export class Tasks {
   private readonly workspaceDirectory: string
   private readonly models: TaskModels
   private readonly notify: (task: TaskUpdate) => void
+  private readonly events?: (task: TaskSummary, event: TaskEvent) => void
   private readonly records = new Map<string, Task>()
   private readonly registeredWorkspaces = new Set<string>()
   private fileIndex?: { workspace: string; expiresAt: number; files: Promise<string[]> }
 
-  private constructor(directory: string, models: TaskModels, notify: (task: TaskUpdate) => void) {
+  private constructor(
+    directory: string, models: TaskModels, notify: (task: TaskUpdate) => void,
+    events?: (task: TaskSummary, event: TaskEvent) => void,
+  ) {
     this.directory = directory
     this.workspaceDirectory = join(dirname(directory), "workspaces")
     this.models = models
     this.notify = notify
+    this.events = events
   }
 
-  static async open(storage: string, models: TaskModels, notify: (task: TaskUpdate) => void) {
+  static async open(
+    storage: string, models: TaskModels, notify: (task: TaskUpdate) => void,
+    events?: (task: TaskSummary, event: TaskEvent) => void,
+  ) {
     await mkdir(storage, { recursive: true, mode: 0o700 })
     const directory = join(await realpath(storage), "tasks")
     await mkdir(directory, { recursive: true, mode: 0o700 })
-    const tasks = new Tasks(directory, models, notify)
+    const tasks = new Tasks(directory, models, notify, events)
     await mkdir(tasks.workspaceDirectory, { recursive: true, mode: 0o700 })
     for (const entry of await readdir(tasks.workspaceDirectory, { withFileTypes: true })) {
       if (!entry.isFile() || !entry.name.endsWith(".json")) continue
@@ -349,6 +371,7 @@ export class Tasks {
     } finally {
       task.deleting = false
     }
+    this.emit(task, { kind: "closed" })
     task.session?.dispose()
     clearTimeout(task.timer)
     await purgeDeletedTask(deleted)
@@ -602,6 +625,10 @@ export class Tasks {
     return this.publish(task)
   }
 
+  private emit(task: Task, event: TaskEvent) {
+    this.events?.(this.summary(task), event)
+  }
+
   private publish(task: Task, entries?: Activity[]) {
     clearTimeout(task.timer)
     task.timer = undefined
@@ -663,7 +690,11 @@ export class Tasks {
           }
         }
       }
+      if (event.type === "tool_execution_start") {
+        this.emit(task, { kind: "tool", phase: "start", name: event.toolName })
+      }
       if (event.type === "tool_execution_end") {
+        this.emit(task, { kind: "tool", phase: "end", name: event.toolName })
         const result = event.result
         task.toolResults.set(event.toolCallId, toolOutput(result?.content ?? [], result?.details, event.isError))
       }
@@ -700,6 +731,11 @@ export class Tasks {
     task.turn = { id: randomUUID(), prompt, previousEntry: task.history.getLeafId(), hasOutput: false, thinking: false, commits: [] }
     task.truncated = false
     task.error = null
+    if (!task.announced) {
+      task.announced = true
+      this.emit(task, { kind: "started" })
+    }
+    this.emit(task, { kind: "prompt", text: prompt })
     task.run = this.run(task, prompt, model, controller.signal)
     return this.publish(task)
   }
@@ -737,6 +773,15 @@ export class Tasks {
       // A "length" stop ends the turn without an error, so the answer can silently
       // disappear (reasoning models spend the whole output budget on thinking).
       if (task.turn?.stopReason === "length") task.truncated = true
+      if (!signal.aborted) {
+        let message = ""
+        try {
+          message = session?.getLastAssistantText()?.trim() ?? ""
+        } catch {
+          message = ""
+        }
+        this.emit(task, { kind: "settled", ok: !task.error, message })
+      }
       const entries = turnActivity(task)
       task.turn = undefined
       task.toolResults.clear()
@@ -803,6 +848,7 @@ export class Tasks {
     task.pending = { request, decision, settle }
     signal.addEventListener("abort", abort, { once: true })
     this.publish(task)
+    this.emit(task, { kind: "approval", detail: request.path })
     return decision
   }
 

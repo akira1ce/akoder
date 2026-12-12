@@ -2,6 +2,8 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell } from "electron"
 import { Settings } from "./settings.ts"
+import type { TaskEvent } from "./tasks.ts"
+import { notifyVibeIsland, toVibeIslandEvent } from "./vibe-island.ts"
 
 const background = { light: "#ffffff", dark: "#1b1b1f" } as const
 
@@ -62,6 +64,11 @@ function text(value: unknown): string {
   return value.trim()
 }
 
+/** Mirrors a task's life cycle into Vibe Island's notch card, when the app is installed. */
+function relayToVibeIsland(task: { id: string; workspace: string }, event: TaskEvent) {
+  notifyVibeIsland(toVibeIslandEvent(task, event))
+}
+
 async function start() {
   const storage = app.getPath("userData")
   process.env.PI_CODING_AGENT_DIR = join(storage, "pi")
@@ -76,7 +83,7 @@ async function start() {
   const tasks = await Tasks.open(storage, providers, (task) => {
     const contents = window?.webContents
     if (contents && !contents.isDestroyed()) contents.send("workbench:taskUpdate", task)
-  })
+  }, relayToVibeIsland)
   handle("getState", () => ({ workspaces: tasks.listWorkspaces(), tasks: tasks.list(), providers: providers.list() }))
   handle("addWorkspace", async () => {
     const desktop = window

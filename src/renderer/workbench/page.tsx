@@ -5,6 +5,7 @@ import { Button } from "../components/button.tsx"
 import { errorText } from "../error-text.ts"
 import { Composer } from "./components/composer.tsx"
 import { TaskConversation } from "./components/task-conversation.tsx"
+import { TaskNotices } from "./components/task-notices.tsx"
 import { ChangeDiffPanel, DiffDivider } from "./components/turn-changes.tsx"
 import { WorkbenchHeader } from "./components/workbench-header.tsx"
 import { WorkspaceSidebar, type WorkspaceSidebarHandle } from "./components/workspace-sidebar.tsx"
@@ -162,6 +163,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
           </>
         )}
       </div>
+      <TaskNotices />
     </div>
   )
 }

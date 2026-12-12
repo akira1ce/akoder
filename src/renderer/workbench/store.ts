@@ -3,6 +3,14 @@ import type { HistoryPage, TaskSummary, TaskUpdate, Workspace } from "../../shar
 import { emptyDraft } from "./constant.ts"
 import type { Draft, Selection } from "./types.ts"
 
+/** A background session that needs the user's eyes while they look at something else. */
+export interface Notice {
+  id: string
+  taskId: string
+  title: string
+  kind: "done" | "failed" | "approval"
+}
+
 type CachedHistory =
   | { page?: undefined; pending: Pick<TaskUpdate, "revision" | "entries">[] }
   | { page: HistoryPage; revision: number }
@@ -15,10 +23,11 @@ interface WorkbenchState {
   removedTasks: ReadonlySet<string>
   selection: Selection | null
   drafts: Partial<Record<string, Draft>>
+  notices: Notice[]
 }
 
 export const useWorkbench = create<WorkbenchState>()(() => ({
-  workspaces: [], tasks: [], views: {}, histories: {}, removedTasks: new Set(), selection: null, drafts: {},
+  workspaces: [], tasks: [], views: {}, histories: {}, removedTasks: new Set(), selection: null, drafts: {}, notices: [],
 }))
 
 function updateHistory(history: CachedHistory | undefined, task: TaskUpdate, initial?: HistoryPage): CachedHistory | undefined {
@@ -34,6 +43,20 @@ function updateHistory(history: CachedHistory | undefined, task: TaskUpdate, ini
   }
   if (revision <= (history.pending.at(-1)?.revision ?? -1)) return history
   return { pending: [...history.pending, { revision, entries }] }
+}
+
+/** Only sessions the user is not looking at are worth a toast, and only on a real transition. */
+function noticeFor(state: WorkbenchState, previous: TaskUpdate | undefined, next: TaskUpdate): Notice[] | null {
+  if (!previous || previous.status === next.status) return null
+  const kind = previous.status === "running" && next.status === "idle" ? "done"
+    : previous.status === "running" && next.status === "error" ? "failed"
+      : next.status === "waiting" ? "approval"
+        : null
+  if (!kind) return null
+  const selected = state.selection?.kind === "session" && state.selection.id === next.id
+  if (selected || state.notices.some((notice) => notice.taskId === next.id)) return null
+  const notice: Notice = { id: `${next.id}:${next.revision}`, taskId: next.id, title: next.title, kind }
+  return [...state.notices, notice].slice(-3)
 }
 
 export const workbenchActions = {
@@ -83,7 +106,8 @@ export const workbenchActions = {
       } else if (existing.title !== title || existing.workspace !== workspace || existing.status !== status) {
         tasks = tasks.map((item) => (item.id === id ? summary : item))
       }
-      return { tasks, views: { ...state.views, [id]: task }, histories }
+      const notices = noticeFor(state, previous, task)
+      return { tasks, views: { ...state.views, [id]: task }, histories, ...(notices && { notices }) }
     })
   },
   prependHistory(id: string, before: string, older: HistoryPage) {
@@ -95,7 +119,11 @@ export const workbenchActions = {
     })
   },
   select(selection: Selection) {
-    useWorkbench.setState({ selection })
+    useWorkbench.setState((state) => ({
+      selection,
+      // Opening the session answers the toast, so it goes away with it.
+      notices: selection.kind === "session" ? state.notices.filter((notice) => notice.taskId !== selection.id) : state.notices,
+    }))
   },
   removeTask(id: string) {
     useWorkbench.setState((state) => {
@@ -117,6 +145,13 @@ export const workbenchActions = {
       }
       return { tasks, views, histories, drafts, selection, removedTasks: new Set(state.removedTasks).add(id) }
     })
+  },
+  dismissNotice(id: string) {
+    useWorkbench.setState((state) => ({ notices: state.notices.filter((notice) => notice.id !== id) }))
+  },
+  /** The user looked at the session, so the toast has done its job. */
+  dismissTaskNotice(taskId: string) {
+    useWorkbench.setState((state) => ({ notices: state.notices.filter((notice) => notice.taskId !== taskId) }))
   },
   updateDraft(id: string, updates: Partial<Draft>) {
     useWorkbench.setState((state) => {

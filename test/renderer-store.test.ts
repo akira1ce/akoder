@@ -128,3 +128,30 @@ test("deleting the selected session switches within its workspace and ignores la
   workbenchActions.removeTask(second.id)
   assert.deepEqual(useWorkbench.getState().selection, { kind: "workspace", path: second.workspace })
 })
+
+test("only a background session that changed state raises a notice", () => {
+  const running = { ...first, id: "a", status: "running" as const, revision: 1 }
+  workbenchActions.select({ kind: "session", id: "b" })
+  workbenchActions.receiveTask(running)
+  workbenchActions.receiveTask({ ...running, status: "idle", revision: 2 })
+  assert.deepEqual(useWorkbench.getState().notices.map((notice) => [notice.taskId, notice.kind]), [["a", "done"]])
+
+  // Opening the session answers it.
+  workbenchActions.select({ kind: "session", id: "a" })
+  assert.deepEqual(useWorkbench.getState().notices, [])
+})
+
+test("a session the user is looking at, or one already announced, stays quiet", () => {
+  const running = { ...first, id: "a", status: "running" as const, revision: 1 }
+  workbenchActions.select({ kind: "session", id: "a" })
+  workbenchActions.receiveTask(running)
+  workbenchActions.receiveTask({ ...running, status: "idle", revision: 2 })
+  assert.deepEqual(useWorkbench.getState().notices, [])
+
+  workbenchActions.select({ kind: "session", id: "b" })
+  workbenchActions.receiveTask({ ...running, revision: 3 })
+  workbenchActions.receiveTask({ ...running, status: "waiting", revision: 4 })
+  workbenchActions.receiveTask({ ...running, status: "running", revision: 5 })
+  workbenchActions.receiveTask({ ...running, status: "waiting", revision: 6 })
+  assert.deepEqual(useWorkbench.getState().notices.map((notice) => notice.kind), ["approval"])
+})

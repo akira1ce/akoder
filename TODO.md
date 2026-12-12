@@ -62,10 +62,16 @@
 
 ## M1 补缝与高频收益
 
-### [ ] T3 完成后通知
-- **目标**：任务在后台跑完（或转入「待确认」）时发系统通知；点击通知聚焦窗口并切到该会话。只在窗口失焦时发。
-- **改动点**：`src/main/index.ts`（`Notification`，`app.setAppUserModelId`）；`src/main/tasks.ts` 状态跃迁处（`run` 结束、`enterPendingApproval`）回调；`src/shared/workbench.ts` 视需要加设置项；点击回调走新增 IPC → 渲染进程 `workbenchActions.select`。
-- **验收**：开启两个会话并行跑，切到别的 app，先结束的那个弹通知，点击后窗口前置且选中该会话；窗口在前台时不打扰。
+### [x] T3 完成后通知
+- **决定**：OS 通知不做了（做过一版已回退）。离开 app 时交给 Vibe Island 的刘海卡片，app 内只留一条轻量提示。
+- **Vibe Island（`src/main/vibe-island.ts`）**
+  - 走它的 custom agent 协议：`~/.vibe-island/bin/vibe-island-bridge --source akoder`，一条命令一个事件，JSON 走 stdin，2 秒超时、忽略输出、串行发送；bridge 不存在就整体 no-op。
+  - `toVibeIslandEvent()` 把 `TaskEvent` 映射成它的字段：`started→SessionStart`、`prompt→UserPromptSubmit`、`tool→Pre/PostToolUse`、`settled→Stop/StopFailure`（带 `last_assistant_message`）、`approval→Notification(permission_prompt)`、`closed→SessionEnd`。
+  - 会话 id 用 task 的 UUID、`cwd` 用 workspace（它的文档要求随机 UUID，否则点击可能串窗口）；source 名 `akoder` 符合命名规则且不撞内置 agent（有单测守着）。
+  - 没写 manifest：卡片名默认就是 `Akoder`。跳回（URL scheme + `jumpRule`）暂不做——它的文档说 Electron 类 app 的点击行为尚未验证。
+- **应用内提示（`task-notices.tsx` + store）**：只在"你正看着别的会话"时出现——后台会话 running→idle/error 或转入 waiting；右下角卡片，点击切过去并自动清除，8 秒后消失，最多 3 条。
+- **验证**：单测覆盖事件映射与提示触发条件；用真实 `Tasks` + faux 模型跑了一轮，`bridge.log` 里能看到 `event=UserPromptSubmit / Stop / SessionEnd`（source `akoder`），没有 `send failed`。
+- **待真机确认**：刘海卡片出现、状态随工具调用变化、**点卡片能否把 Akoder 提到前台**（这一条 Vibe Island 没保证）。iPhone 转发按你的决定不使用。
 
 ### [~] T4 会话改名
 - **实现**
