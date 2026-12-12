@@ -4,6 +4,7 @@ import { homedir } from "node:os"
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path"
 import {
   createAgentSession,
+  createMcpExtension,
   DEFAULT_COMPACTION_SETTINGS,
   DefaultResourceLoader,
   estimateTokens,
@@ -19,6 +20,8 @@ import type { ModelRef } from "../shared/providers.ts"
 import { createCommandTools } from "./command-tools.ts"
 import { createFileTools, listWorkspaceFiles } from "./file-tools.ts"
 import { parseModelRef, type Providers } from "./providers.ts"
+import { mcpConfigForSession } from "./mcp.ts"
+import { hydratePath } from "./shell-path.ts"
 import { storedTurnChanges, summarizeChanges, turnChangesType, type FileCommit } from "./turn-changes.ts"
 import { createTurnCommit, prepareTurnCommit, restoreTurnCommit, type TurnCommitReceipt } from "./turn-git.ts"
 
@@ -394,7 +397,7 @@ export class Tasks {
       task.deleting = false
     }
     this.emit(task, { kind: "closed" })
-    task.session?.dispose()
+    await this.stopSession(task.session)
     clearTimeout(task.timer)
     await purgeDeletedTask(deleted)
   }
@@ -670,25 +673,43 @@ export class Tasks {
     return text.trim()
   }
 
+  /**
+   * Extensions shut their MCP servers down on `session_shutdown`; `dispose()` alone would leave
+   * those child processes running.
+   */
+  private async stopSession(session: AgentSession | undefined) {
+    if (!session) return
+    try {
+      const runner = session.extensionRunner
+      if (runner.hasHandlers("session_shutdown")) await runner.emit({ type: "session_shutdown", reason: "quit" })
+    } catch (error) {
+      console.warn("停止扩展失败", error)
+    }
+    session.dispose()
+  }
+
   /** Drops idle sessions so the next message rebuilds them with the current instructions. */
-  reloadIdleSessions() {
+  async reloadIdleSessions() {
     for (const task of this.records.values()) {
       if (task.controller || !task.session) continue
-      task.session.dispose()
+      const session = task.session
       task.session = undefined
       task.runtime = undefined
+      await this.stopSession(session)
     }
   }
 
   private async session(task: Task, { runtime, model }: ResolvedModel): Promise<AgentSession> {
     this.checkWorkspace(task.workspace)
+    // MCP servers spawn by command name, so PATH is resolved before the first one starts.
+    await hydratePath()
     if (await realpath(task.workspace) !== task.workspace) throw new Error("工作目录的位置已变化，请重新选择")
     if (task.session && task.runtime === runtime) {
       const current = task.session.model
       if (current?.id !== model.id || current.provider !== model.provider) await task.session.setModel(model)
       return task.session
     }
-    task.session?.dispose()
+    await this.stopSession(task.session)
     task.session = undefined
     task.runtime = undefined
     const settingsManager = SettingsManager.inMemory({}, { projectTrusted: false })
@@ -702,6 +723,12 @@ export class Tasks {
       noContextFiles: false,
       // `noSkills` only drops the default locations; the shared directory is loaded explicitly.
       additionalSkillPaths: [userSkillsDirectory],
+      // Inline extensions load even with `noExtensions`; MCP tools are declared to the model directly.
+      extensionFactories: [{
+        name: "mcp",
+        hidden: true,
+        factory: createMcpExtension({ loadConfig: () => mcpConfigForSession(dirname(this.directory)) }),
+      }],
       ...(instructions && { appendSystemPrompt: [instructions] }),
     })
     await resourceLoader.reload()
@@ -713,7 +740,8 @@ export class Tasks {
     const { session } = await createAgentSession({
       cwd: task.workspace, agentDir, modelRuntime: runtime, model,
       sessionManager: task.history, settingsManager, resourceLoader,
-      tools: customTools.map((tool) => tool.name), customTools,
+      // `mcp__*` lets MCP tools join the loaded set; the allowlist would filter them otherwise.
+      tools: [...customTools.map((tool) => tool.name), "mcp__*"], customTools,
     })
     session.subscribe((event) => {
       const turn = task.turn
@@ -757,6 +785,8 @@ export class Tasks {
       if (event.type === "turn_end") task.toolResults.clear()
       task.timer ??= setTimeout(() => this.publish(task), 32)
     })
+    // Extensions (MCP) only start when the host binds them; the SDK does not do it for us.
+    await session.bindExtensions({ mode: "rpc", onError: (error) => console.warn("扩展出错", error) })
     if (task.title) session.setSessionName(task.title)
     task.session = session
     task.runtime = runtime
@@ -974,9 +1004,9 @@ export class Tasks {
   async close() {
     await Promise.allSettled([...this.records.keys()].map((id) => this.cancel(id)))
     await Promise.allSettled(Array.from(this.records.values(), (task) => task.gitRun))
-    for (const task of this.records.values()) {
+    await Promise.allSettled(Array.from(this.records.values(), async (task) => {
       clearTimeout(task.timer)
-      task.session?.dispose()
-    }
+      await this.stopSession(task.session)
+    }))
   }
 }

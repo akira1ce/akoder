@@ -33,6 +33,7 @@ Electron · React · Pi SDK
 - 🧩 **Skills, read in place** — every skill under `~/.agents/skills` is listed in the system prompt and loaded with `read` when a task matches; nothing else is scanned, so the prompt stays small; Settings lists them read-only
 - ⌨️ **Keyboard first** — `⌘K` command palette for actions and sessions, `⌘B` sidebar, `⌘L` side panel, `⇧⌘D` changes, `⌘N` new session, `⌘,` settings
 - 🔔 **Out of the way, then out of the app** — in-app notices when another session finishes, and a [Vibe Island](https://vibeisland.app/) notch card that clicks back into the exact session through `akoder://task/<id>`
+- 🔌 **MCP tools** — one `mcp.json` for the whole app (`<userData>/mcp.json`): paste a server's `mcpServers` snippet in Settings and it is merged in; a name that already exists is never replaced, and the file itself opens from the same page for hand edits. Servers are declared to the model as `mcp__server__tool`, started with each session and shut down with it
 - 🎨 **Appearance** — light, dark or system; custom UI and code fonts
 - 💾 **Everything stays local** — settings and encrypted keys in `settings.json`, sessions as JSONL, prompts as plain `AGENTS.md`
 

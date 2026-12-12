@@ -1,9 +1,12 @@
+import { existsSync } from "node:fs"
 import { userInfo } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, shell, type MenuItemConstructorOptions } from "electron"
 import { readAgentPrompt, saveAgentPrompt } from "./agent-prompt.ts"
 import { listSkills } from "./skills.ts"
+import { mergeMcp, mcpConfigFile, previewMcp, readMcp } from "./mcp.ts"
+import { hydratePath } from "./shell-path.ts"
 import { taskIdFromUrl } from "./akoder-url.ts"
 import { Settings } from "./settings.ts"
 import type { TaskEvent } from "./tasks.ts"
@@ -83,6 +86,8 @@ function relayToVibeIsland(task: { id: string; workspace: string }, event: TaskE
 
 async function start() {
   const storage = app.getPath("userData")
+  // MCP servers spawn by command name, so a packaged app needs the user's real PATH.
+  void hydratePath()
   process.env.PI_CODING_AGENT_DIR = join(storage, "pi")
   const [{ Providers, parseModelRef }, { Tasks }] = await Promise.all([
     import("./providers.ts"),
@@ -183,11 +188,28 @@ async function start() {
   })
 
   handle("listSkills", () => listSkills())
+  handle("getMcp", () => readMcp(storage))
+  handle("revealMcp", async () => {
+    const path = mcpConfigFile(storage)
+    // A missing file is created by the first merge; show the folder so the path is still findable.
+    if (existsSync(path)) shell.showItemInFolder(path)
+    else await shell.openPath(dirname(path))
+  })
+  handle("previewMcp", (text) => {
+    if (typeof text !== "string") throw new Error("无效的配置")
+    return previewMcp(storage, text)
+  })
+  handle("mergeMcp", async (text) => {
+    if (typeof text !== "string") throw new Error("无效的配置")
+    const saved = await mergeMcp(storage, text)
+    void tasks.reloadIdleSessions()
+    return saved
+  })
   handle("getAgentPrompt", () => readAgentPrompt(storage, settings))
   handle("saveAgentPrompt", async (value) => {
     const saved = await saveAgentPrompt(storage, settings, value as SaveAgentPromptInput)
     // Sessions cache their system prompt, so idle ones are rebuilt on the next message.
-    tasks.reloadIdleSessions()
+    void tasks.reloadIdleSessions()
     return saved
   })
   handle("saveProvider", (value) => providers.save(value))

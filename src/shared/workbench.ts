@@ -63,6 +63,32 @@ export interface HistoryPage {
   before: string | null
 }
 
+export interface McpServerView {
+  name: string
+  kind: "stdio" | "http"
+  /** The command for a stdio server, the URL for an HTTP one. */
+  target: string
+  enabled: boolean
+  exposure: string
+  description?: string
+}
+
+export interface McpImportPreview {
+  /** What the paste would add, with the same shape the list uses. */
+  servers: McpServerView[]
+  errors: string[]
+  /** Names that already exist in `mcp.json`; the import is refused while any remain. */
+  conflicts: string[]
+}
+
+export interface McpView {
+  path: string
+  exists: boolean
+  text: string
+  servers: McpServerView[]
+  errors: string[]
+}
+
 export interface SkillSummary {
   name: string
   description: string
@@ -160,6 +186,13 @@ export interface WorkbenchApi {
   saveAppearance(appearance: WorkbenchAppearance): Promise<WorkbenchAppearance>
   /** Read-only list of the skills the agent gets, from `~/.agents/skills`. */
   listSkills(): Promise<SkillsView>
+  /** The app's MCP servers, stored in `<userData>/mcp.json`. */
+  getMcp(): Promise<McpView>
+  /** Shows `mcp.json` in Finder, or its folder while the file does not exist yet. */
+  revealMcp(): Promise<void>
+  previewMcp(text: string): Promise<McpImportPreview>
+  /** Adds pasted servers and keeps the existing ones; throws when a name is already taken. */
+  mergeMcp(text: string): Promise<McpView>
   getAgentPrompt(): Promise<AgentPrompt>
   saveAgentPrompt(prompt: SaveAgentPromptInput): Promise<AgentPrompt>
   saveProvider(provider: SaveProviderInput): Promise<ProviderView>
