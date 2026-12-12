@@ -33,7 +33,7 @@ Electron · React · Pi SDK
 - 🧩 **Skills, read in place** — every skill under `~/.agents/skills` is listed in the system prompt and loaded with `read` when a task matches; nothing else is scanned, so the prompt stays small; Settings lists them read-only
 - ⌨️ **Keyboard first** — `⌘K` command palette for actions and sessions, `⌘B` sidebar, `⌘L` side panel, `⇧⌘D` changes, `⌘N` new session, `⌘,` settings
 - 🔔 **Out of the way, then out of the app** — in-app notices when another session finishes, and a [Vibe Island](https://vibeisland.app/) notch card that clicks back into the exact session through `akoder://task/<id>`
-- 🔌 **MCP tools** — one `mcp.json` for the whole app (`<userData>/mcp.json`): paste a server's `mcpServers` snippet in Settings and it is merged in; a name that already exists is never replaced, and the file itself opens from the same page for hand edits. Servers are declared to the model as `mcp__server__tool`, started with each session and shut down with it
+- 🔌 **MCP tools** — one `mcp.json` for the whole app: paste a server's `mcpServers` snippet and it is merged in, with duplicates refused rather than overwritten; the same page shows what is configured, reveals the file for hand edits, and copies the config. Tools arrive as `mcp__server__tool`, start with the session and stop with it
 - 🎨 **Appearance** — light, dark or system; custom UI and code fonts
 - 💾 **Everything stays local** — settings and encrypted keys in `settings.json`, sessions as JSONL, prompts as plain `AGENTS.md`
 
@@ -67,6 +67,7 @@ Configuration lives in [electron-builder.yml](electron-builder.yml), icons in [b
 | Instruction body | `<userData>/pi/AGENTS.md` |
 | Session metadata (workspace, model, title) | `<userData>/tasks/<id>/task.json` |
 | Session history | `<userData>/tasks/<id>/session/*.jsonl` |
+| MCP servers | `<userData>/mcp.json` |
 
 `<userData>` is `~/Library/Application Support/akoder` on macOS.
 
@@ -85,12 +86,14 @@ src/
 │  ├─ turn-changes.ts    # per-turn diff collection
 │  ├─ turn-git.ts        # commit, verification, rollback
 │  ├─ agent-prompt.ts    # AGENTS.md read/write
+│  ├─ mcp.ts             # mcp.json: parse, paste-merge, per-session config
+│  ├─ shell-path.ts      # login-shell PATH, so a packaged app can spawn CLIs
 │  └─ vibe-island.ts     # notch bridge
 ├─ preload/index.ts      # WorkbenchApi bridge
 ├─ shared/               # types shared by both sides
 └─ renderer/
    ├─ workbench/         # sidebar, conversation, composer, side panel
-   ├─ settings/          # providers, instructions, appearance, profile
+   ├─ settings/          # providers, instructions, MCP, skills, appearance, profile
    └─ components/        # buttons, dialogs, theme, copy
 ```
 
@@ -99,4 +102,6 @@ src/
 - The shell sandbox is macOS-only; on other platforms the `bash` and `git` tools are not registered.
 - The sandbox is read-only for the project, so `git commit` from the agent fails by design — commits go through the changes panel.
 - `~/.agents/skills` is the only skill source; workspace `.pi/skills` and packages are not scanned.
+- `mcp.json` is the only MCP config — a project's `.pi/mcp.json` is never read, and pasting never replaces a name that already exists.
+- PATH is read once from a login shell, so commands installed with nvm, fnm or Homebrew resolve even when the app is launched from Finder.
 - Progress and open work: [TODO.md](TODO.md).

@@ -33,7 +33,7 @@ Electron · React · Pi SDK
 - 🧩 **技能就地读取** —— `~/.agents/skills` 下的技能会列进系统提示，任务匹配时用 `read` 打开；不扫描其它目录，提示词保持精简；设置里有只读列表
 - ⌨️ **键盘优先** —— `⌘K` 命令面板（动作 + 会话）、`⌘B` 侧边栏、`⌘L` 右侧面板、`⇧⌘D` 变更、`⌘N` 新建会话、`⌘,` 设置
 - 🔔 **先不打扰，再跳出应用** —— 后台会话完成时右下角提示；装了 [Vibe Island](https://vibeisland.app/) 会在刘海上显示状态，点一下通过 `akoder://task/<id>` 回到那个会话
-- 🔌 **MCP 工具** —— 整个应用共用一份 `mcp.json`（`<userData>/mcp.json`）：在设置里粘贴服务器的 `mcpServers` 片段即可合并，同名服务器不会被覆盖；需要手改时从同一页打开配置文件。服务器以 `mcp__服务器__工具` 的形式交给模型，随会话启动、随会话关闭
+- 🔌 **MCP 工具** —— 整个应用共用一份 `mcp.json`：粘贴服务器的 `mcpServers` 片段即可合并，同名服务器直接拒绝、不会覆盖；同一页能看到已配置的服务器、打开配置文件手改、复制整份配置。工具以 `mcp__服务器__工具` 的形式交给模型，随会话启动、随会话关闭
 - 🎨 **外观** —— 浅色 / 深色 / 跟随系统，可自定义界面字体和代码字体
 - 💾 **全部留在本地** —— 设置和加密后的密钥在 `settings.json`，会话是 JSONL，提示词就是普通的 `AGENTS.md`
 
@@ -67,6 +67,7 @@ npm run dist         # macOS dmg（arm64 + x64）
 | 提示词正文 | `<userData>/pi/AGENTS.md` |
 | 会话元数据（工作目录、模型、标题） | `<userData>/tasks/<id>/task.json` |
 | 会话历史 | `<userData>/tasks/<id>/session/*.jsonl` |
+| MCP 服务器 | `<userData>/mcp.json` |
 
 `<userData>` 在 macOS 上是 `~/Library/Application Support/akoder`。
 
@@ -90,7 +91,7 @@ src/
 ├─ shared/               # 两端共用的类型
 └─ renderer/
    ├─ workbench/         # 侧栏、对话、输入区、右侧面板
-   ├─ settings/          # 供应商、系统提示词、外观、个人资料
+   ├─ settings/          # 供应商、系统提示词、MCP、技能、外观、个人资料
    └─ components/        # 按钮、弹窗、主题、复制
 ```
 
@@ -99,4 +100,6 @@ src/
 - 命令沙箱只在 macOS 上有，其它平台不会注册 `bash` 和 `git` 工具。
 - 沙箱对项目是只读的，所以 agent 执行 `git commit` 会失败 —— 这是有意的，提交走变更面板。
 - 只加载 `~/.agents/skills` 一处技能，工作区的 `.pi/skills` 和 packages 都不扫描。
+- MCP 只有 `mcp.json` 一处配置，不读项目里的 `.pi/mcp.json`；粘贴合并不覆盖同名服务器。
+- PATH 启动时从登录 shell 取一次，nvm、fnm、Homebrew 装的命令在打包版里也能被 MCP 服务器找到。
 - 进度和待办见 [TODO.md](TODO.md)。

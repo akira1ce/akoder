@@ -21,6 +21,7 @@
 | M1 | AGENTS.md / 系统提示 | 已实现，待真机验收 |
 | M2 | 运行中引导（插话） | 已实现，待真机验收 |
 | M2 | 快捷键 + 命令面板 | 已实现，待真机验收 |
+| M2 | MCP 服务器 | 已实现（codegraph 真机跑通），待真机验收 |
 | M3 | 回退 / 分支 | 待设计 |
 | M3 | 跨平台命令能力 | macOS 已重做；Linux / Windows 未做 |
 
@@ -144,6 +145,8 @@
 
 ## 已完成的小改进
 
+- MCP：`<userData>/mcp.json` 一处配置（不读项目 `.pi/mcp.json`），设置页列表 + 「新增」弹窗粘贴 `mcpServers` 片段后合并进文件，同名一律拒绝、不覆盖；`previewMcp` / `mergeMcp` / `revealMcp` 三个 IPC，合并后 `reloadIdleSessions()`。会话侧两步缺一不可：`session.bindExtensions()` 才会触发 MCP 扩展的 `session_start`，`tools` 白名单要带 `mcp__*` 否则工具注册了也不给模型看；`stopSession()` 先发 `session_shutdown` 再 `dispose()`，否则 `codegraph` 之类的子进程会残留。
+- PATH：`src/main/shell-path.ts` 启动时从登录 shell 取一次 PATH（5s 超时、输出不像 PATH 就丢弃），打包版从 Finder 启动也能拉起 nvm/fnm/Homebrew 装的命令。
 - 技能：只读 `~/.agents/skills`（`additionalSkillPaths`），文件通过 `read` 读取（`createFileTools` 增加只读根目录）；不扫描工作区 `.pi/skills` 与 packages，避免系统提示膨胀。
 - 侧栏：窗口拖拽区、折叠状态记住、每行一个悬停「…」菜单（工作区：复制路径 / 移除工作区；会话：重命名 / 删除）、会话缩进表示层级、运行中状态点呼吸、空工作区给「新建会话」、虚线「添加工作区」、头部无 logo（词标 + 搜索 + 收起）、可拖拽改宽度并记住、底部头像/用户名 + 主题/设置图标。
 
