@@ -42,6 +42,7 @@
   - 签名改为本机 Apple Development（够用于本地运行与 URL scheme 路由，公证另行）。`hardenedRuntime: false`。
   - `dist:local` 脚本：本机 keychain 有两张同名 Apple Development 证书（SHA `E4AA3D29…` 2026-09 / `7C8A365D…` 2026-11），electron-builder 会报 `ambiguous`；该脚本先出未签名包再用证书 SHA 补签。删掉其中一张旧证书后 `npm run dist` 也能直接签。
   - 已验证：`codesign --verify --deep --strict` 通过；`CFBundleIdentifier=com.akoder.app`、`CFBundleURLTypes=[akoder]`；装到 `~/Applications` 后 `open "akoder://task/<uuid>"` 能路由；app 启动会写 Vibe Island manifest。
+- **打包提速（2026-12-12）**：`yarn dist` 会卡在 `signing file=…` 十几分钟——electron-builder 走 `@electron/osx-sign` 逐文件签名，每个文件都请求 Apple 时间戳服务器，这里网络下会长时间无进展。新增 `yarn dist:dmg`（`scripts/dist-dmg.sh`）：`identity=null` 出未签名包 → 整包一次 `codesign --deep`（不带 `--timestamp`）→ `hdiutil` 出 dmg，实测 21 秒、`codesign --verify --deep --strict` 通过、dmg 挂载正常、`akoder://` 仍在。
 - **待验证（打包环境）**
   - 第一次 `grep` / 文件搜索：ripgrep 下载到应用数据目录能否成功。
   - 打包版里跑一轮含 `bash`、`git` 的任务（沙箱已在 dev 验证，打包后需再看一次）。

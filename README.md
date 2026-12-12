@@ -52,10 +52,12 @@ npm start        # run the build
 ### Packaging
 
 ```bash
-npm run dist:dir     # unsigned .app, for a local check
-npm run dist:local   # same, then sign with the local certificate's SHA
-npm run dist         # macOS dmg (arm64 + x64)
+npm run dist:dmg     # arm64 .dmg: pack, sign in one pass, wrap (~20s)
+npm run dist:dir     # unpacked .app, for a local check
+npm run dist         # electron-builder's dmg path (arm64 + x64)
 ```
+
+`dist:dmg` exists because electron-builder signs every file of the bundle through `@electron/osx-sign` and asks Apple's timestamp server each time — on some networks that stalls for minutes without progress. It packs unsigned (`identity=null`), signs the finished bundle with one `codesign --deep` pass, then wraps it with `hdiutil`. The result is an Apple Development signature: enough for LaunchServices to route `akoder://`, but other machines still need one Gatekeeper confirmation (right-click → Open).
 
 Configuration lives in [electron-builder.yml](electron-builder.yml), icons in [build](build). Distribution is a DMG **without App Sandbox** — `/usr/bin/sandbox-exec` must be able to spawn child processes, so the shell tools need an app signed outside the store. A local Apple Development certificate is enough; notarization is only needed for downloads.
 

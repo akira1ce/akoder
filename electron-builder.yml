@@ -38,7 +38,12 @@ mac:
   # certificate is enough for LaunchServices to route the `akoder://` URL scheme from
   # Vibe Island; notarization only matters for downloads). Build unsigned with
   # CSC_IDENTITY_AUTO_DISCOVERY=false, or pick one with CSC_NAME=<identity>.
+  #
+  # `sign` skips Apple's timestamp server (`--timestamp=none`): it is only needed for a
+  # Developer ID signature that must outlive its certificate, and the request makes the
+  # build stall for minutes on networks where `timestamp.apple.com` is unreachable.
   hardenedRuntime: false
+  sign: ./scripts/sign.mjs
   extendInfo:
     CFBundleURLTypes:
       - CFBundleURLName: com.akoder.app

@@ -1,6 +1,6 @@
 {
   "name": "akoder",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "A local AI coding workbench",
   "license": "MIT",
@@ -18,7 +18,8 @@
     "typecheck": "tsc --noEmit",
     "dist": "yarn build && electron-builder --mac",
     "dist:dir": "yarn build && electron-builder --mac --dir --arm64",
-    "dist:local": "yarn build && electron-builder --mac --dir --arm64 --config.mac.identity=null && codesign --force --deep --sign \"$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')\" dist/mac-arm64/Akoder.app"
+    "dist:local": "yarn build && electron-builder --mac --dir --arm64 --config.mac.identity=null && codesign --force --deep --sign \"$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')\" dist/mac-arm64/Akoder.app",
+    "dist:dmg": "bash scripts/dist-dmg.sh"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "1.6.0",
