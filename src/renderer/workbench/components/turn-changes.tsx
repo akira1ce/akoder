@@ -46,7 +46,7 @@ export function DiffDivider({ size, setSize }: { size: number; setSize(size: num
   const max = 72
   const resize = (value: number) => setSize(Math.min(max, Math.max(min, Math.round(value))))
   return (
-    <div role="separator" tabIndex={0} aria-label="调整变更面板大小" aria-controls="workbench-diff"
+    <div role="separator" tabIndex={0} aria-label="调整面板大小" aria-controls="workbench-panel"
       aria-orientation="vertical" aria-valuemin={min} aria-valuemax={max} aria-valuenow={size}
       className="relative z-10 w-px shrink-0 touch-none cursor-col-resize select-none bg-line before:absolute before:-inset-x-1 before:inset-y-0 hover:bg-muted/40 focus-visible:bg-muted"
       onPointerDown={(event) => {
@@ -162,15 +162,20 @@ function PanelContent({ tabs, api, taskId, changes, latest, busy, loading, onClo
       >
         <h2 id="workbench-diff-title" className="sr-only">{latest ? "最后一轮变更" : "历史变更"}</h2>
         {tabs}
-        <TurnLineCounts files={files} />
-        <div className="ml-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
-          {files.length > 0 && !singleFileView && (
-            <Button variant="ghost" size="sm" icon={<ListChevronsUpDown />} title={allOpen ? "收起全部" : "展开全部"}
-              aria-label={allOpen ? "收起全部" : "展开全部"} onClick={toggleAll} />
-          )}
-          {latest && changes && <TurnCommitDialog api={api} taskId={taskId} changesId={changes.id} disabled={busy} />}
-        </div>
       </header>
+      {/* The view's own tools sit below the tab bar, so more tabs never squeeze them out. */}
+      {files.length > 0 && (
+        <div className="flex shrink-0 items-center gap-x-3 border-b border-line px-3 py-1.5">
+          <TurnLineCounts files={files} />
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {!singleFileView && (
+              <Button variant="ghost" size="sm" icon={<ListChevronsUpDown />} title={allOpen ? "收起全部" : "展开全部"}
+                aria-label={allOpen ? "收起全部" : "展开全部"} onClick={toggleAll} />
+            )}
+            {latest && changes && <TurnCommitDialog api={api} taskId={taskId} changesId={changes.id} disabled={busy} />}
+          </div>
+        </div>
+      )}
       {!changes ? (
         <p role="status" className="px-4 py-6 text-sm text-muted">{loading ? "正在读取变更…" : "本轮无文件变更"}</p>
       ) : singleFileView ? (

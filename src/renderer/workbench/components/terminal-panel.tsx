@@ -14,6 +14,9 @@ const palettes: Record<"light" | "dark", ITheme> = {
     blue: "#2859b8", magenta: "#8a3fa8", cyan: "#157f8f", white: "#e5e5e8",
     brightBlack: "#606067", brightRed: "#c93450", brightGreen: "#2f9c72", brightYellow: "#a8680f",
     brightBlue: "#3a6fd8", brightMagenta: "#a452c4", brightCyan: "#1c9aad", brightWhite: "#ffffff",
+    scrollbarSliderBackground: "rgb(32 32 35 / 0.22)",
+    scrollbarSliderHoverBackground: "rgb(32 32 35 / 0.4)",
+    scrollbarSliderActiveBackground: "rgb(32 32 35 / 0.55)",
   },
   dark: {
     background: "#1b1b1f", foreground: "#ececf1", cursor: "#ececf1", selectionBackground: "#3a3a45",
@@ -21,6 +24,9 @@ const palettes: Record<"light" | "dark", ITheme> = {
     blue: "#8db2ff", magenta: "#d59bff", cyan: "#74d6e6", white: "#ececf1",
     brightBlack: "#9a9aa4", brightRed: "#ffb0bc", brightGreen: "#8ee6c0", brightYellow: "#f2cb8c",
     brightBlue: "#aac8ff", brightMagenta: "#e5baff", brightCyan: "#9ae6f2", brightWhite: "#ffffff",
+    scrollbarSliderBackground: "rgb(236 236 241 / 0.22)",
+    scrollbarSliderHoverBackground: "rgb(236 236 241 / 0.4)",
+    scrollbarSliderActiveBackground: "rgb(236 236 241 / 0.55)",
   },
 }
 
@@ -51,6 +57,8 @@ export function TerminalPanel({ api, cwd, tabs, hidden }: TerminalPanelProps) {
       lineHeight: 1.25,
       fontFamily: family || undefined,
       scrollback: 5000,
+      // xterm 6 draws its own scrollbar and takes its width from here; 14px (the default) eats a column.
+      overviewRuler: { width: 6 },
       theme: palettes[currentTheme()],
     })
     const fit = new FitAddon()
@@ -98,10 +106,14 @@ export function TerminalPanel({ api, cwd, tabs, hidden }: TerminalPanelProps) {
       >
         <h2 className="sr-only">终端</h2>
         {tabs}
-        <code className="min-w-0 truncate text-[11px] text-muted">{cwd}</code>
       </header>
+      <div className="flex shrink-0 items-center gap-x-2 border-b border-line px-3 py-1">
+        <code className="min-w-0 truncate text-[11px] text-muted">{cwd}</code>
+      </div>
       {error && <p role="alert" className="px-4 py-3 text-sm text-danger wrap-anywhere">{error}</p>}
-      <div ref={host} className="min-h-0 flex-1 overflow-hidden px-2 py-1.5" />
+      {/* No right padding: xterm's overlay scrollbar sits at the right edge of its host, so any
+          inset there reads as a scrollbar floating in the middle of the panel. */}
+      <div ref={host} className="min-h-0 flex-1 overflow-hidden py-1.5 pl-2" />
     </section>
   )
 }
