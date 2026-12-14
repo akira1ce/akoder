@@ -254,6 +254,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   }
 
   const paletteCommands: PaletteCommand[] = [
+    { id: "add-workspace", label: "添加工作区", disabled: pending !== null, run: () => { void addWorkspace() } },
     {
       id: "new-session", label: "新建会话", hint: "⌘N", disabled: !workspacePath || pending !== null,
       run: () => { if (workspacePath) void createTask(workspacePath) },
@@ -262,8 +263,11 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
       id: "toggle-sidebar", label: sidebarOpen ? "收起侧边栏" : "展开侧边栏", hint: "⌘B",
       run: () => setSidebarOpen(!sidebarOpen),
     },
+    {
+      id: "toggle-panel", label: panelOpen ? "收起右侧面板" : "展开右侧面板", hint: "⌘L",
+      disabled: !taskId, run: togglePanel,
+    },
     { id: "settings", label: "打开设置", hint: "⌘,", run: () => navigate("/settings") },
-    { id: "add-workspace", label: "添加工作区", disabled: pending !== null, run: () => { void addWorkspace() } },
     ...(taskId ? [
       { id: "changes", label: "打开变更面板", hint: "⇧⌘D", run: () => openTool("changes") },
       { id: "terminal", label: "新建终端", hint: "⇧⌘T", run: () => openTool("terminal") },
