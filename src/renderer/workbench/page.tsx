@@ -45,27 +45,54 @@ const maxSidebar = 420
 /** The changes view is a singleton: its tab exists once, however often it is opened. */
 const changesTab: PanelTab = { id: "changes", tool: "changes", title: "变更" }
 
+interface PanelState {
+  tabs: PanelTab[]
+  active: string | null
+  open: boolean
+}
+
+/** Panel state belongs to a session: a terminal opened in one must not follow you into another. */
+const emptyPanel: PanelState = { tabs: [], active: null, open: false }
+
+/** Numbers count up inside a session and start over once it has no terminal left. */
+function nextTerminalNumber(tabs: readonly PanelTab[]) {
+  let highest = 0
+  for (const tab of tabs) {
+    const number = Number(/^terminal-(\d+)$/.exec(tab.id)?.[1] ?? 0)
+    if (number > highest) highest = number
+  }
+  return highest + 1
+}
+
 export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   const [pending, setPending] = useState<"workspace" | "session" | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
   const [diff, setDiff] = useState<{ taskId: string; historical?: TurnChanges } | null>(null)
   const [diffSize, setDiffSize] = useState(48)
-  const [panelOpen, setPanelOpen] = useState(false)
-  const [tabs, setTabs] = useState<PanelTab[]>([])
-  const [activeTab, setActiveTab] = useState<string | null>(null)
+  const [panels, setPanels] = useState<Record<string, PanelState>>({})
   const [sidebarWidth, setSidebarWidth] = useState(storedNumber(sidebarWidthKey, 220))
   const [sidebarOpen, setSidebarOpen] = useState(() => storedFlag(sidebarOpenKey, true))
   const [paletteOpen, setPaletteOpen] = useState(false)
   const navigate = useNavigate()
   const diffButton = useRef<HTMLButtonElement>(null)
-  /** Terminal numbers count up while any terminal is open, and start over at 1 once none is. */
-  const terminalCount = useRef(0)
   const sidebar = useRef<WorkspaceSidebarHandle>(null)
   const viewport = useRef<HTMLElement>(null)
   const following = useRef(true)
   const selection = useWorkbench((state) => state.selection)
   const taskId = selection?.kind === "session" ? selection.id : null
+  const panel = (taskId ? panels[taskId] : undefined) ?? emptyPanel
+  const { tabs, active: activeTab, open: panelOpen } = panel
+  /** Every write goes to the session that is showing, so panels never leak between sessions. */
+  const editPanel = useCallback((change: (panel: PanelState) => PanelState) => {
+    if (!taskId) return
+    setPanels((current) => {
+      const previous = current[taskId] ?? emptyPanel
+      const next = change(previous)
+      return next === previous ? current : { ...current, [taskId]: next }
+    })
+  }, [taskId])
   const task = useWorkbench((state) => state.tasks.find((item) => item.id === taskId))
+  const allTasks = useWorkbench((state) => state.tasks)
   const history = useWorkbench((state) => taskId ? state.histories[taskId]?.page : undefined)
   const latest = history && latestTurnChanges(history.entries)
   const openDiff = diff?.taskId === taskId ? diff : null
@@ -74,42 +101,40 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
 
   /** Opens the tool in a new tab — a fresh shell for a terminal, the existing tab for changes. */
   function openTool(tool: PanelTool["id"]) {
-    setPanelOpen(true)
-    if (tool === "changes") {
-      setTabs((current) => (current.some((tab) => tab.id === changesTab.id) ? current : [...current, changesTab]))
-      setActiveTab(changesTab.id)
-      return
-    }
-    const number = ++terminalCount.current
-    const id = `terminal-${number}`
-    setTabs((current) => [...current, { id, tool: "terminal", title: `终端 ${number}` }])
-    setActiveTab(id)
+    editPanel((panel) => {
+      if (tool === "changes") {
+        const tabs = panel.tabs.some((tab) => tab.id === changesTab.id) ? panel.tabs : [...panel.tabs, changesTab]
+        return { tabs, active: changesTab.id, open: true }
+      }
+      const number = nextTerminalNumber(panel.tabs)
+      const id = `terminal-${number}`
+      return { tabs: [...panel.tabs, { id, tool: "terminal", title: `终端 ${number}` }], active: id, open: true }
+    })
   }
 
   function closeTab(id: string) {
-    const index = tabs.findIndex((tab) => tab.id === id)
-    const rest = tabs.filter((tab) => tab.id !== id)
-    setTabs(rest)
-    // Closing the visible tab falls back to its left neighbour, then to the picker.
-    if (activeTab === id) setActiveTab(rest[Math.min(index, rest.length) - 1]?.id ?? null)
+    editPanel((panel) => {
+      const index = panel.tabs.findIndex((tab) => tab.id === id)
+      if (index < 0) return panel
+      const tabs = panel.tabs.filter((tab) => tab.id !== id)
+      // Closing the visible tab falls back to its left neighbour, then to the picker.
+      const active = panel.active === id ? (tabs[Math.min(index, tabs.length) - 1]?.id ?? null) : panel.active
+      // Nothing left to show: collapse rather than leave an empty picker behind.
+      return { tabs, active, open: tabs.length > 0 && panel.open }
+    })
     setDiff(null)
-    // Counting restarts only when the last terminal is gone, so no number is ever reused in place.
-    if (!rest.some((tab) => tab.tool === "terminal")) terminalCount.current = 0
-    // Nothing left to show: collapse the panel instead of leaving an empty picker behind.
-    if (!rest.length) {
-      setPanelOpen(false)
-      diffButton.current?.focus()
-    }
+    // The one closing now was the last: hand focus back to the panel button that just lost its job.
+    if (tabs.length === 1 && tabs[0].id === id) diffButton.current?.focus()
   }
 
   function moveTab(id: string, index: number) {
-    setTabs((current) => {
-      const from = current.findIndex((tab) => tab.id === id)
-      if (from < 0 || from === index) return current
-      const next = [...current]
-      const [tab] = next.splice(from, 1)
-      next.splice(Math.max(0, Math.min(next.length, index)), 0, tab)
-      return next
+    editPanel((panel) => {
+      const from = panel.tabs.findIndex((tab) => tab.id === id)
+      if (from < 0 || from === index) return panel
+      const tabs = [...panel.tabs]
+      const [tab] = tabs.splice(from, 1)
+      tabs.splice(Math.max(0, Math.min(tabs.length, index)), 0, tab)
+      return { ...panel, tabs }
     })
   }
   const busy = task?.status === "running" || task?.status === "waiting"
@@ -117,13 +142,14 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   const workspace = useWorkbench((state) => state.workspaces.find((item) => item.path === workspacePath))
 
   const openTurnChanges = useCallback((changes: TurnChanges) => {
-    if (!taskId) return
-    setTabs((current) => (current.some((tab) => tab.id === changesTab.id) ? current : [...current, changesTab]))
-    setActiveTab(changesTab.id)
-    setPanelOpen(true)
+    editPanel((panel) => ({
+      tabs: panel.tabs.some((tab) => tab.id === changesTab.id) ? panel.tabs : [...panel.tabs, changesTab],
+      active: changesTab.id,
+      open: true,
+    }))
     // A past turn is passed explicitly; the latest one is read from the history.
-    setDiff(changes.id !== latest?.id ? { taskId, historical: changes } : null)
-  }, [taskId, latest?.id])
+    setDiff(taskId && changes.id !== latest?.id ? { taskId, historical: changes } : null)
+  }, [editPanel, taskId, latest?.id])
 
   function pickTool(next: PanelTool) {
     setDiff(null)
@@ -133,11 +159,12 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   /** The header button toggles the panel; opening it keeps the tab that was showing. */
   function togglePanel() {
     if (panelOpen) {
-      setPanelOpen(false)
+      editPanel((panel) => ({ ...panel, open: false }))
       diffButton.current?.focus()
+    } else if (!activeTab) {
+      openTool("changes")
     } else {
-      setPanelOpen(true)
-      if (!activeTab) openTool("changes")
+      editPanel((panel) => ({ ...panel, open: true }))
     }
   }
 
@@ -299,7 +326,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
       <PanelTabs
         tabs={tabs}
         active={activeTab}
-        onActivate={(id) => { setActiveTab(id); setDiff(null) }}
+        onActivate={(id) => { editPanel((panel) => ({ ...panel, active: id })); setDiff(null) }}
         onClose={closeTab}
         onAdd={(next) => { setDiff(null); openTool(next.id) }}
         onMove={moveTab}
@@ -321,6 +348,8 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
         deleteTask={async (id) => {
           await api.deleteTask(id)
           workbenchActions.removeTask(id)
+          // Drop the session's panel too, which unmounts its shells and kills the ptys.
+          setPanels(({ [id]: _removed, ...rest }) => rest)
         }}
         renameTask={async (id, title) => {
           workbenchActions.receiveTask(await api.renameTask(id, title))
@@ -401,14 +430,16 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
               className={`${panelVisible ? "flex" : "hidden"} min-h-0 min-w-0 shrink-0 flex-col overflow-hidden bg-canvas/85 backdrop-blur-xl`}
             >
               {panelHeader}
-              {tabs.map((tab) => tab.tool === "terminal" && (
-                <TerminalPanel
-                  key={`${taskId}:${tab.id}`}
-                  api={api}
-                  cwd={task?.workspace ?? ""}
-                  hidden={tab.id !== activeTab}
-                />
-              ))}
+              {/* Every session's shells stay mounted, so switching sessions does not restart them. */}
+              {Object.entries(panels).flatMap(([session, entry]) =>
+                entry.tabs.filter((tab) => tab.tool === "terminal").map((tab) => (
+                  <TerminalPanel
+                    key={`${session}:${tab.id}`}
+                    api={api}
+                    cwd={allTasks.find((item) => item.id === session)?.workspace ?? ""}
+                    hidden={session !== taskId || tab.id !== activeTab}
+                  />
+                )))}
               {activeEntry?.tool === "changes" ? (
                 <ChangesPanel
                   key={taskId}
