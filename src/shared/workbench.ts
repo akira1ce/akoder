@@ -26,10 +26,23 @@ export interface ChangedFile {
   deletions: number
 }
 
+/** What the provider reported for every model request in one turn. */
+export interface TurnUsage {
+  input: number
+  output: number
+  cacheRead: number
+  cacheWrite: number
+  /** Model requests the turn sent; each one resends the whole transcript. */
+  requests: number
+  /** 0 when the catalog has no price for the model, which hides the amount. */
+  cost: number
+}
+
 export type Activity =
   /** `at` is the entry's wall clock time in ms, used for the timestamp under the message. */
   | { id: string; role: "user"; text: string; at?: number }
-  | { id: string; role: "assistant"; text: string; modelId: string; at?: number }
+  /** `usage` covers the whole turn and rides on its last reply, beside the timestamp. */
+  | { id: string; role: "assistant"; text: string; modelId: string; at?: number; usage?: TurnUsage }
   | { id: string; role: "assistant-status"; text: string }
   | { id: string; role: "changes"; files: ChangedFile[] }
   | {

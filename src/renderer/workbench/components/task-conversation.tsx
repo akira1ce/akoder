@@ -1,6 +1,7 @@
+import * as HoverCard from '@animate-ui/react/primitives/radix-ui/hover-card';
 import { Check, Copy, FileDiff, LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { Approval, TurnChanges, WorkbenchApi } from '../../../shared/workbench.ts';
+import type { Approval, TurnChanges, TurnUsage, WorkbenchApi } from '../../../shared/workbench.ts';
 import { Button } from '../../components/button.tsx';
 import { errorText } from '../../error-text.ts';
 import { composerPrompt } from '../composer-content.ts';
@@ -40,17 +41,76 @@ async function copyMessage(text: string) {
 }
 
 /**
+ * A turn's provider spend. The three numbers stay inline so the cost of a tool loop is
+ * visible without opening anything; the card breaks it down by role.
+ */
+function UsageNote({ usage }: { usage: TurnUsage }) {
+  const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+  const tokens = (value: number) => compact.format(value).toLowerCase();
+  const money = (value: number) => `$${value < 0.1 ? value.toFixed(3) : value.toFixed(2)}`;
+  const billed = usage.input + usage.cacheRead + usage.cacheWrite;
+  const hit = billed > 0 ? Math.round((usage.cacheRead / billed) * 100) : 0;
+  // A provider that never reports cache tokens should not look like a 0% hit rate.
+  const cached = usage.cacheRead + usage.cacheWrite > 0;
+  const total = billed + usage.output;
+  const rows: [string, string][] = [
+    ['请求', `${usage.requests} 次`],
+    ['未缓存输入', tokens(usage.input)],
+    ...(cached ? ([['缓存读', tokens(usage.cacheRead)]] as [string, string][]) : []),
+    ...(usage.cacheWrite > 0 ? ([['缓存写', tokens(usage.cacheWrite)]] as [string, string][]) : []),
+    ['输出', tokens(usage.output)],
+    ['合计', `${tokens(total)}${cached ? ` · 命中 ${hit}%` : ''}`],
+    ...(usage.cost > 0 ? ([['费用', money(usage.cost)]] as [string, string][]) : []),
+  ];
+  return (
+    <HoverCard.Root openDelay={120} closeDelay={80}>
+      <HoverCard.Trigger asChild>
+        <button
+          type="button"
+          className="hover:text-ink rounded tabular-nums focus-visible:-outline-offset-2"
+          aria-label={`本轮 ${usage.requests} 次请求，共 ${total} tokens${cached ? `，缓存命中 ${hit}%` : ''}`}
+        >
+          {tokens(total)} token{cached && ` · 缓存 ${hit}%`}
+          {usage.cost > 0 && ` · ${money(usage.cost)}`}
+        </button>
+      </HoverCard.Trigger>
+      <HoverCard.Portal>
+        <HoverCard.Content
+          side="top"
+          align="start"
+          sideOffset={6}
+          aria-label="本轮用量明细"
+          className="border-line bg-canvas z-50 w-54 rounded-lg border p-2.5 text-[11px] shadow-lg"
+        >
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+            {rows.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-muted">{label}</dt>
+                <dd className="text-right tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </HoverCard.Content>
+      </HoverCard.Portal>
+    </HoverCard.Root>
+  );
+}
+
+/**
  * The copy button stays visible on replies and hovers on user messages; the time always hovers.
  * Replies read copy → time, user messages time → copy.
  */
 function MessageMeta({
   text,
   at,
+  usage,
   persistent = false,
   timeFirst = false,
 }: {
   text: string;
   at?: number;
+  /** Present on the reply that closes a turn. */
+  usage?: TurnUsage;
   persistent?: boolean;
   timeFirst?: boolean;
 }) {
@@ -83,7 +143,12 @@ function MessageMeta({
       {clock(at)}
     </time>
   ) : null;
-  return <div className="text-muted mt-1 flex items-center gap-1 text-[11px]">{timeFirst ? [time, copy] : [copy, time]}</div>;
+  return (
+    <div className="text-muted mt-1 flex items-center gap-1.5 text-[11px]">
+      {/* Usage sits before the hover-revealed time so nothing shifts when the time appears. */}
+      {timeFirst ? [time, copy] : [copy, usage && <UsageNote key="usage" usage={usage} />, time]}
+    </div>
+  );
 }
 
 function ApprovalCard({ approval, api, taskId }: TaskConversationProps & { approval: Approval }) {
@@ -226,7 +291,7 @@ export function TaskConversation({
       return (
         <li key={item.id} className="group/message min-w-0">
           <MarkdownMessage text={item.text} streaming={item.id === streamingId} />
-          <MessageMeta text={item.text} at={item.at} persistent />
+          <MessageMeta text={item.text} at={item.at} usage={item.usage} persistent />
         </li>
       );
     },

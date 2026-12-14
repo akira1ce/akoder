@@ -15,7 +15,7 @@ import {
   type SessionEntry,
 } from "@earendil-works/pi-coding-agent"
 import { fuzzyFilter } from "@earendil-works/pi-tui"
-import { maxClipboardFileBytes, type Activity, type Approval, type HistoryPage, type TaskSummary, type TaskUpdate, type TaskView, type TurnCommitPreview, type Workspace } from "../shared/workbench.ts"
+import { maxClipboardFileBytes, type Activity, type Approval, type HistoryPage, type TaskSummary, type TaskUpdate, type TaskView, type TurnCommitPreview, type TurnUsage, type Workspace } from "../shared/workbench.ts"
 import type { ModelRef } from "../shared/providers.ts"
 import { createCommandTools } from "./command-tools.ts"
 import { createFileTools, listWorkspaceFiles } from "./file-tools.ts"
@@ -112,16 +112,42 @@ function toolOutput(content: Parameters<typeof textOf>[0], details: unknown, isE
 function activity(history: readonly SessionEntry[], partial?: Message, toolResults?: ReadonlyMap<string, ToolOutput>): Activity[] {
   const entries: Activity[] = []
   const tools = new Map<string, ToolActivity>()
+  let spend: TurnUsage | undefined
+  let reply: Extract<Activity, { role: "assistant" }> | undefined
+  // A page can start mid-turn; without its user message the partial spend stays hidden.
+  let started = false
+
+  /** A turn's usage belongs on its last reply, so it shows up exactly where the timestamp does. */
+  function flushSpend() {
+    if (spend && reply) reply.usage = spend
+    spend = undefined
+  }
+
   function addMessage(message: Message, id: string, at?: number) {
-    if (message.role === "user" || message.role === "assistant") {
+    if (message.role === "user") {
+      flushSpend()
+      reply = undefined
+      started = true
       const text = textOf(message.content)
-      if (text.trim()) {
-        entries.push(message.role === "user" ? { id, role: "user", text, ...(at && { at }) } : {
-          id, role: "assistant", text, modelId: message.model, ...(at && { at }),
-        })
-      }
+      if (text.trim()) entries.push({ id, role: "user", text, ...(at && { at }) })
+      return
     }
     if (message.role === "assistant") {
+      // Providers report usage once per request; `totalTokens` stays 0 while streaming.
+      if (started && message.usage && message.usage.totalTokens > 0) {
+        spend ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, requests: 0, cost: 0 }
+        spend.input += message.usage.input
+        spend.output += message.usage.output
+        spend.cacheRead += message.usage.cacheRead
+        spend.cacheWrite += message.usage.cacheWrite
+        spend.cost += message.usage.cost.total
+        spend.requests += 1
+      }
+      const text = textOf(message.content)
+      if (text.trim()) {
+        reply = { id, role: "assistant", text, modelId: message.model, ...(at && { at }) }
+        entries.push(reply)
+      }
       for (const block of message.content) {
         if (block.type !== "toolCall") continue
         const tool = {
@@ -138,6 +164,7 @@ function activity(history: readonly SessionEntry[], partial?: Message, toolResul
         tools.set(block.id, tool)
         entries.push(tool)
       }
+      return
     }
     if (message.role === "toolResult") {
       const tool = tools.get(message.toolCallId)
@@ -159,6 +186,7 @@ function activity(history: readonly SessionEntry[], partial?: Message, toolResul
     const tool = tools.get(id)
     if (tool?.status === "running") Object.assign(tool, output)
   }
+  flushSpend()
   return entries
 }
 

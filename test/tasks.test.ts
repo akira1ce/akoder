@@ -112,6 +112,38 @@ test("flags a turn the model cut off at its output limit", async () => {
   }
 })
 
+test("charges each turn's provider usage to its last reply", async () => {
+  const { root, faux, tasks, until, createTask } = await fixture()
+  try {
+    const task = await createTask()
+    // The faux provider estimates usage itself, so only counts and boundaries are asserted here.
+    faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("ls", { path: "." }), { stopReason: "toolUse" }),
+      fauxAssistantMessage("Done"),
+    ])
+    const finished = until((view) => view.id === task.id && view.status === "idle")
+    tasks.start(task.id, "List the workspace")
+    const first = await finished
+    const reply = first.entries.findLast((entry) => entry.role === "assistant")
+    assert.ok(reply?.role === "assistant")
+    // A tool call plus the final answer: both requests resent the transcript.
+    assert.equal(reply.usage?.requests, 2)
+    assert.ok((reply.usage?.input ?? 0) + (reply.usage?.cacheRead ?? 0) > 0)
+    assert.ok(first.entries.filter((entry) => entry.role === "user").every((entry) => !("usage" in entry)))
+
+    faux.setResponses([fauxAssistantMessage("Again")])
+    const second = until((view) => view.id === task.id && view.status === "idle")
+    tasks.start(task.id, "Again")
+    const again = (await second).entries.findLast((entry) => entry.role === "assistant")
+    assert.ok(again?.role === "assistant")
+    // The previous turn's spend must not carry over.
+    assert.equal(again.usage?.requests, 1)
+  } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("removing a workspace deletes its sessions but leaves the folder alone", async () => {
   const { root, faux, workspace, tasks, open, createTask } = await fixture()
   const otherPath = join(root, "other")

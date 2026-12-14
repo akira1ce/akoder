@@ -15,8 +15,8 @@ const shortTokens = new Intl.NumberFormat("en", { notation: "compact", maximumFr
 export function ContextControl({ context, busy, disabled, onCompact }: ContextControlProps) {
   const { tokens, contextWindow, autoCompaction } = context
   const percent = tokens === null ? null : Math.round(tokens / contextWindow * 100)
-  const used = tokens === null ? "—" : `≈${shortTokens.format(tokens).toLowerCase()}`
-  const capacity = shortTokens.format(contextWindow).toLowerCase()
+  const used = tokens === null ? "—" : `≈${shortTokens.format(tokens).toUpperCase()}`
+  const capacity = shortTokens.format(contextWindow).toUpperCase()
   const label = busy ? "压缩中…" : `${used} / ${capacity}`
 
   return (
