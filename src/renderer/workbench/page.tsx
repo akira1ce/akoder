@@ -58,6 +58,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const navigate = useNavigate()
   const diffButton = useRef<HTMLButtonElement>(null)
+  /** Terminal numbers count up while any terminal is open, and start over at 1 once none is. */
   const terminalCount = useRef(0)
   const sidebar = useRef<WorkspaceSidebarHandle>(null)
   const viewport = useRef<HTMLElement>(null)
@@ -92,6 +93,13 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     // Closing the visible tab falls back to its left neighbour, then to the picker.
     if (activeTab === id) setActiveTab(rest[Math.min(index, rest.length) - 1]?.id ?? null)
     setDiff(null)
+    // Counting restarts only when the last terminal is gone, so no number is ever reused in place.
+    if (!rest.some((tab) => tab.tool === "terminal")) terminalCount.current = 0
+    // Nothing left to show: collapse the panel instead of leaving an empty picker behind.
+    if (!rest.length) {
+      setPanelOpen(false)
+      diffButton.current?.focus()
+    }
   }
 
   function moveTab(id: string, index: number) {

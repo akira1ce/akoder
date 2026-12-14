@@ -58,6 +58,12 @@ export function PanelTabs({ tabs, active, onActivate, onClose, onAdd, onMove }: 
             onMove(dragging, index)
           }}
           onDragEnd={() => setDragging(null)}
+          // Middle click closes, like every other tabbed surface people are used to.
+          onAuxClick={(event) => {
+            if (event.button !== 1) return
+            event.preventDefault()
+            onClose(tab.id)
+          }}
           className={`flex min-w-0 items-center gap-1.5 rounded-md py-1 pr-1 pl-2.5 select-none ${
             tab.id === active ? "bg-surface" : "hover:bg-surface/60"
           } ${tab.id === dragging ? "opacity-50" : ""}`}
