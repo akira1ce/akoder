@@ -75,7 +75,8 @@ function ToolOutput({ item, active }: { item: ToolActivity; active: boolean }) {
             className="absolute top-1 right-1 z-10 bg-surface text-muted [@media(hover:hover)]:opacity-0 group-hover/output:opacity-100 group-focus-within/output:opacity-100"
           />
         )}
-        <pre tabIndex={0} className="max-h-[min(28rem,50vh)] overflow-auto py-2.5 pr-10 pl-3 text-xs leading-6 whitespace-pre-wrap wrap-anywhere focus-visible:-outline-offset-2">
+        {/* No wrapping: a command's output keeps its own line breaks, and long lines scroll sideways. */}
+        <pre tabIndex={0} className="max-h-[min(28rem,50vh)] overflow-auto py-2.5 pr-10 pl-3 text-xs leading-6 whitespace-pre focus-visible:-outline-offset-2">
           {output}
         </pre>
       </div>
