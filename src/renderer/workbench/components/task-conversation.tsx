@@ -21,7 +21,10 @@ interface TaskConversationProps {
 function clock(at: number | undefined) {
   if (!at) return null;
   const date = new Date(at);
-  return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const time = date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  // Same-day messages stay terse; older ones carry the date they were sent.
+  if (date.toDateString() === new Date().toDateString()) return time;
+  return `${date.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })} ${time}`;
 }
 
 async function copyMessage(text: string) {
