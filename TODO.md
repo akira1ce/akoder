@@ -133,6 +133,7 @@
   - `terminal-panel.tsx`：xterm + FitAddon，`ResizeObserver` → `resize`，主题跟随深浅色（配色对齐 index.html 背景）。
   - `panel-tools.tsx` 加 `terminal` 条目，`⇧⌘T` / 命令面板都能打开；右侧面板改为常驻挂载（`hidden` 切换），⌘L 收起再展开、切到「变更」都保留同一个 shell 和滚动历史。
   - `electron-builder.yml`：`node-pty` 进 `asarUnpack`。
+  - 多终端 + tab 排序：`tabs` 从「工具种类」改成实例列表（`PanelTab { id, tool, title }`），「变更」是单例 tab，每次新建终端多一个 `terminal-N` tab；tab 条从各面板里提到 `<aside>` 顶部统一渲染，每个终端 panel 常驻挂载、`hidden` 切换，所以切 tab / ⌘L 都不会重启 shell。拖动排序用原生 HTML5 drag（`onDragOver` 实时重排），另给键盘用户 `⌥←` / `⌥→`。
 - **安全**：终端**不套沙箱**——它是用户自己的 shell，不是 agent 的只读 `bash`；因此能写工作区、能联网，这是预期行为。
 - **待验证**：`yarn add node-pty @xterm/xterm @xterm/addon-fit` → `npx @electron/rebuild -f -w node-pty` → `yarn typecheck && yarn test`；手动：开 tab 跑 `ls`/`vim`、拖面板宽度、⌘L 往返、关 tab 后 `ps` 无残留；`yarn dist:local` 后再验一遍。
 

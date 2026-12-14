@@ -9,7 +9,7 @@ import { TaskConversation } from "./components/task-conversation.tsx"
 import { TaskNotices } from "./components/task-notices.tsx"
 import { CommandPalette, type PaletteCommand } from "./components/command-palette.tsx"
 import { PanelPicker, type PanelTool } from "./components/panel-tools.tsx"
-import { PanelTabs } from "./components/panel-tabs.tsx"
+import { PanelTabs, type PanelTab } from "./components/panel-tabs.tsx"
 import { TerminalPanel } from "./components/terminal-panel.tsx"
 import { ChangesPanel, DiffDivider } from "./components/turn-changes.tsx"
 import { WorkbenchHeader } from "./components/workbench-header.tsx"
@@ -42,19 +42,23 @@ function remember(key: string, value: string) {
 const minSidebar = 180
 const maxSidebar = 420
 
+/** The changes view is a singleton: its tab exists once, however often it is opened. */
+const changesTab: PanelTab = { id: "changes", tool: "changes", title: "变更" }
+
 export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   const [pending, setPending] = useState<"workspace" | "session" | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
   const [diff, setDiff] = useState<{ taskId: string; historical?: TurnChanges } | null>(null)
   const [diffSize, setDiffSize] = useState(48)
   const [panelOpen, setPanelOpen] = useState(false)
-  const [tabs, setTabs] = useState<PanelTool["id"][]>([])
-  const [tool, setTool] = useState<PanelTool["id"] | null>(null)
+  const [tabs, setTabs] = useState<PanelTab[]>([])
+  const [activeTab, setActiveTab] = useState<string | null>(null)
   const [sidebarWidth, setSidebarWidth] = useState(storedNumber(sidebarWidthKey, 220))
   const [sidebarOpen, setSidebarOpen] = useState(() => storedFlag(sidebarOpenKey, true))
   const [paletteOpen, setPaletteOpen] = useState(false)
   const navigate = useNavigate()
   const diffButton = useRef<HTMLButtonElement>(null)
+  const terminalCount = useRef(0)
   const sidebar = useRef<WorkspaceSidebarHandle>(null)
   const viewport = useRef<HTMLElement>(null)
   const following = useRef(true)
@@ -65,21 +69,40 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   const latest = history && latestTurnChanges(history.entries)
   const openDiff = diff?.taskId === taskId ? diff : null
   const panelVisible = Boolean(taskId) && panelOpen
-  const toolShowing = panelVisible ? tool : null
+  const activeEntry = panelVisible ? tabs.find((tab) => tab.id === activeTab) : undefined
 
-  /** Adds the tab if it is not open yet, then shows it. */
-  function openTool(next: PanelTool["id"]) {
-    setTabs((current) => (current.includes(next) ? current : [...current, next]))
-    setTool(next)
+  /** Opens the tool in a new tab — a fresh shell for a terminal, the existing tab for changes. */
+  function openTool(tool: PanelTool["id"]) {
     setPanelOpen(true)
+    if (tool === "changes") {
+      setTabs((current) => (current.some((tab) => tab.id === changesTab.id) ? current : [...current, changesTab]))
+      setActiveTab(changesTab.id)
+      return
+    }
+    const number = ++terminalCount.current
+    const id = `terminal-${number}`
+    setTabs((current) => [...current, { id, tool: "terminal", title: `终端 ${number}` }])
+    setActiveTab(id)
   }
 
-  function closeTab(id: PanelTool["id"]) {
-    const rest = tabs.filter((item) => item !== id)
+  function closeTab(id: string) {
+    const index = tabs.findIndex((tab) => tab.id === id)
+    const rest = tabs.filter((tab) => tab.id !== id)
     setTabs(rest)
-    // Closing the visible tab falls back to the one on its left, then to the picker.
-    if (tool === id) setTool(rest[rest.length - 1] ?? null)
+    // Closing the visible tab falls back to its left neighbour, then to the picker.
+    if (activeTab === id) setActiveTab(rest[Math.min(index, rest.length) - 1]?.id ?? null)
     setDiff(null)
+  }
+
+  function moveTab(id: string, index: number) {
+    setTabs((current) => {
+      const from = current.findIndex((tab) => tab.id === id)
+      if (from < 0 || from === index) return current
+      const next = [...current]
+      const [tab] = next.splice(from, 1)
+      next.splice(Math.max(0, Math.min(next.length, index)), 0, tab)
+      return next
+    })
   }
   const busy = task?.status === "running" || task?.status === "waiting"
   const workspacePath = selection?.kind === "workspace" ? selection.path : task?.workspace
@@ -87,8 +110,8 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
 
   const openTurnChanges = useCallback((changes: TurnChanges) => {
     if (!taskId) return
-    setTabs((current) => (current.includes("changes") ? current : [...current, "changes"]))
-    setTool("changes")
+    setTabs((current) => (current.some((tab) => tab.id === changesTab.id) ? current : [...current, changesTab]))
+    setActiveTab(changesTab.id)
     setPanelOpen(true)
     // A past turn is passed explicitly; the latest one is read from the history.
     setDiff(changes.id !== latest?.id ? { taskId, historical: changes } : null)
@@ -99,19 +122,14 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     openTool(next.id)
   }
 
-  function closeTool() {
-    if (tool) closeTab(tool)
-    else setDiff(null)
-  }
-
-  /** The header button toggles the panel; opening it keeps the tool that was showing. */
+  /** The header button toggles the panel; opening it keeps the tab that was showing. */
   function togglePanel() {
     if (panelOpen) {
       setPanelOpen(false)
       diffButton.current?.focus()
     } else {
       setPanelOpen(true)
-      if (!tool) openTool("changes")
+      if (!activeTab) openTool("changes")
     }
   }
 
@@ -160,7 +178,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [navigate, panelOpen, pending, taskId, tool, workspacePath])
+  }, [navigate, panelOpen, pending, taskId, activeTab, workspacePath])
 
   useLayoutEffect(() => {
     following.current = true
@@ -240,7 +258,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     { id: "add-workspace", label: "添加工作区", disabled: pending !== null, run: () => { void addWorkspace() } },
     ...(taskId ? [
       { id: "changes", label: "打开变更面板", hint: "⇧⌘D", run: () => openTool("changes") },
-      { id: "terminal", label: "打开终端", hint: "⇧⌘T", run: () => openTool("terminal") },
+      { id: "terminal", label: "新建终端", hint: "⇧⌘T", run: () => openTool("terminal") },
       {
         id: "compact", label: "压缩上下文", hint: context?.tokens ? `≈${context.tokens}` : undefined,
         disabled: !context || (context.tokens ?? 0) === 0 || busy,
@@ -260,14 +278,21 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     return { id: item.id, label: item.title, workspace: name ?? item.workspace }
   })
 
-  const panelTabs = (
-    <PanelTabs
-      open={tabs}
-      active={tool}
-      onActivate={(id) => { setTool(id); setDiff(null) }}
-      onClose={closeTab}
-      onAdd={(next) => { setDiff(null); openTool(next.id) }}
-    />
+  const panelHeader = tabs.length > 0 && (
+    <header
+      className="flex shrink-0 items-center gap-x-3 border-b border-line px-3 [-webkit-app-region:drag]"
+      // Exactly the height of the workbench header beside it.
+      style={{ height: "var(--app-bar-height)" }}
+    >
+      <PanelTabs
+        tabs={tabs}
+        active={activeTab}
+        onActivate={(id) => { setActiveTab(id); setDiff(null) }}
+        onClose={closeTab}
+        onAdd={(next) => { setDiff(null); openTool(next.id) }}
+        onMove={moveTab}
+      />
+    </header>
   )
 
   return (
@@ -363,30 +388,28 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
               style={{ flexBasis: `${diffSize}%` }}
               className={`${panelVisible ? "flex" : "hidden"} min-h-0 min-w-0 shrink-0 flex-col overflow-hidden bg-canvas/85 backdrop-blur-xl`}
             >
-              {tabs.includes("terminal") && (
+              {panelHeader}
+              {tabs.map((tab) => tab.tool === "terminal" && (
                 <TerminalPanel
-                  key={taskId}
+                  key={`${taskId}:${tab.id}`}
                   api={api}
                   cwd={task?.workspace ?? ""}
-                  tabs={panelTabs}
-                  hidden={toolShowing !== "terminal"}
+                  hidden={tab.id !== activeTab}
                 />
-              )}
-              {toolShowing === "changes" ? (
+              ))}
+              {activeEntry?.tool === "changes" ? (
                 <ChangesPanel
                   key={taskId}
-                  tabs={panelTabs}
                   api={api}
                   taskId={taskId}
                   changes={openDiff?.historical ?? latest}
                   latest={!openDiff?.historical}
                   busy={busy}
                   loading={!history && !openDiff?.historical}
-                  onClose={closeTool}
                 />
-              ) : toolShowing === null ? (
+              ) : activeEntry ? null : (
                 <PanelPicker onPick={pickTool} />
-              ) : null}
+              )}
             </aside>
           </>
         )}

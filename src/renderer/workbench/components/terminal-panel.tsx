@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState } from "react"
 import { FitAddon } from "@xterm/addon-fit"
 import { Terminal, type ITheme } from "@xterm/xterm"
 import "@xterm/xterm/css/xterm.css"
@@ -34,13 +34,11 @@ interface TerminalPanelProps {
   api: WorkbenchApi
   /** Shell working directory: the workspace of the session showing the panel. */
   cwd: string
-  /** The panel's tab bar, so the terminal sits under the same chrome as the changes view. */
-  tabs: ReactNode
   /** Kept mounted while another tab is in front, so the shell and its scrollback survive. */
   hidden: boolean
 }
 
-export function TerminalPanel({ api, cwd, tabs, hidden }: TerminalPanelProps) {
+export function TerminalPanel({ api, cwd, hidden }: TerminalPanelProps) {
   const host = useRef<HTMLDivElement>(null)
   const terminal = useRef<Terminal | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -100,13 +98,6 @@ export function TerminalPanel({ api, cwd, tabs, hidden }: TerminalPanelProps) {
 
   return (
     <section aria-label="终端" className={`${hidden ? "hidden" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}>
-      <header
-        className="flex shrink-0 items-center gap-x-3 border-b border-line px-3 [-webkit-app-region:drag]"
-        style={{ height: "var(--app-bar-height)" }}
-      >
-        <h2 className="sr-only">终端</h2>
-        {tabs}
-      </header>
       <div className="flex shrink-0 items-center gap-x-2 border-b border-line px-3 py-1">
         <code className="min-w-0 truncate text-[11px] text-muted">{cwd}</code>
       </div>

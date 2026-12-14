@@ -23,9 +23,9 @@ export const panelTools: readonly PanelTool[] = [
   },
   {
     id: "terminal",
-    label: "打开终端",
+    label: "新建终端",
     title: "终端",
-    description: "在当前工作区开一个 shell",
+    description: "在当前工作区新开一个 shell",
     shortcut: "⌘⇧T",
     icon: SquareTerminal,
   },

@@ -91,18 +91,15 @@ const FilePatch = memo(function FilePatch({ patch, path, enabled }: {
 })
 
 interface PanelContentProps {
-  /** Shared tab row, rendered by the panel so every tool shows it. */
-  tabs: ReactNode
   api: WorkbenchApi
   taskId: string
   changes: TurnChanges | undefined
   latest: boolean
   busy: boolean
   loading: boolean
-  onClose(): void
 }
 
-function PanelContent({ tabs, api, taskId, changes, latest, busy, loading, onClose }: PanelContentProps) {
+function PanelContent({ api, taskId, changes, latest, busy, loading }: PanelContentProps) {
   const [openFiles, setOpenFiles] = useState(() => new Set<string>())
   const [selected, setSelected] = useState(changes?.files[0]?.id)
   const [patches, setPatches] = useState<ReadonlyMap<string, FilePatchData>>(() => new Map())
@@ -155,14 +152,7 @@ function PanelContent({ tabs, api, taskId, changes, latest, busy, loading, onClo
 
   return (
     <>
-      <header
-        className="flex shrink-0 items-center gap-x-3 border-b border-line px-3 [-webkit-app-region:drag]"
-        // Exactly the height of the workbench header beside it.
-        style={{ height: "var(--app-bar-height)" }}
-      >
-        <h2 id="workbench-diff-title" className="sr-only">{latest ? "最后一轮变更" : "历史变更"}</h2>
-        {tabs}
-      </header>
+      <h2 id="workbench-diff-title" className="sr-only">{latest ? "最后一轮变更" : "历史变更"}</h2>
       {/* The view's own tools sit below the tab bar, so more tabs never squeeze them out. */}
       {files.length > 0 && (
         <div className="flex shrink-0 items-center gap-x-3 border-b border-line px-3 py-1.5">
