@@ -25,14 +25,38 @@
     @apply border-line text-muted;
   }
 
-  [data-streamdown="table-wrapper"],
+  /* The frame belongs to the table, not to the block that carries the toolbar, so there is exactly
+     one border and the icons sit outside it. */
+  [data-streamdown="table-wrapper"] {
+    @apply my-3 gap-1 rounded-xl border-0 bg-transparent p-0;
+  }
+
   table,
   tr {
     @apply border-line;
   }
 
   [data-streamdown="table-wrapper"] > div:has(> table) {
-    @apply border-line bg-canvas;
+    @apply rounded-lg border-line bg-canvas;
+  }
+
+  /* No wrapper padding to inset them any more. */
+  [data-streamdown="table-wrapper"] > div:not(:has(> table)) {
+    @apply px-1;
+  }
+
+  [data-streamdown="table"] {
+    @apply text-[13px] leading-6;
+    /* The message wraps anywhere; inside a cell that shreds `read/write/edit` mid-word. */
+    overflow-wrap: break-word;
+  }
+
+  [data-streamdown="table"] :is(th, td) {
+    @apply px-3 py-2 align-top;
+  }
+
+  [data-streamdown="table"] th {
+    @apply text-xs font-medium whitespace-nowrap text-muted;
   }
 
   [data-streamdown="code-block"] {
