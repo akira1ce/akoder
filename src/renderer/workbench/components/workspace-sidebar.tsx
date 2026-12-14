@@ -303,17 +303,18 @@ export function WorkspaceSidebar({
                                   event.preventDefault()
                                   beginRename(session)
                                 }}
-                                className="min-w-0 flex-1 justify-start pl-6 text-left text-[13px] font-normal not-disabled:hover:bg-transparent focus-visible:-outline-offset-2"
+                                className="min-w-0 flex-1 justify-start pl-2 text-left text-[13px] font-normal not-disabled:hover:bg-transparent focus-visible:-outline-offset-2"
                               >
-                                <span className={`truncate ${session.id === taskId ? "text-ink" : ""}`}>{session.title}</span>
-                                {session.status !== "idle" && (
-                                  <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                                {/* A fixed slot keeps every title on the same line whether or not a status shows. */}
+                                <span className="flex w-3 shrink-0 justify-center">
+                                  {session.status !== "idle" && (
                                     <span
                                       className={`size-1.5 rounded-full ${taskStatus[session.status].dot} ${session.status === "running" ? "motion-safe:animate-pulse" : ""}`}
                                       title={taskStatus[session.status].label}
                                     />
-                                  </span>
-                                )}
+                                  )}
+                                </span>
+                                <span className={`min-w-0 truncate ${session.id === taskId ? "text-ink" : ""}`}>{session.title}</span>
                               </Button>
                             )}
                             <RowMenu label={`${session.title} 的操作`} className={onSessionHover}>
