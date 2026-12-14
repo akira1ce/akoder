@@ -1,0 +1,107 @@
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { FitAddon } from "@xterm/addon-fit"
+import { Terminal, type ITheme } from "@xterm/xterm"
+import "@xterm/xterm/css/xterm.css"
+import type { WorkbenchApi } from "../../../shared/workbench.ts"
+import { errorText } from "../../error-text.ts"
+import { currentTheme, useDarkMode } from "../../theme.ts"
+
+/** Matches the `<html>` background in index.html, so the shell blends into the panel. */
+const palettes: Record<"light" | "dark", ITheme> = {
+  light: {
+    background: "#ffffff", foreground: "#202023", cursor: "#202023", selectionBackground: "#dfe3f2",
+    black: "#202023", red: "#ac263a", green: "#217554", yellow: "#8a530d",
+    blue: "#2859b8", magenta: "#8a3fa8", cyan: "#157f8f", white: "#e5e5e8",
+    brightBlack: "#606067", brightRed: "#c93450", brightGreen: "#2f9c72", brightYellow: "#a8680f",
+    brightBlue: "#3a6fd8", brightMagenta: "#a452c4", brightCyan: "#1c9aad", brightWhite: "#ffffff",
+  },
+  dark: {
+    background: "#1b1b1f", foreground: "#ececf1", cursor: "#ececf1", selectionBackground: "#3a3a45",
+    black: "#1b1b1f", red: "#ff8a9c", green: "#67d3a5", yellow: "#e6b56a",
+    blue: "#8db2ff", magenta: "#d59bff", cyan: "#74d6e6", white: "#ececf1",
+    brightBlack: "#9a9aa4", brightRed: "#ffb0bc", brightGreen: "#8ee6c0", brightYellow: "#f2cb8c",
+    brightBlue: "#aac8ff", brightMagenta: "#e5baff", brightCyan: "#9ae6f2", brightWhite: "#ffffff",
+  },
+}
+
+interface TerminalPanelProps {
+  api: WorkbenchApi
+  /** Shell working directory: the workspace of the session showing the panel. */
+  cwd: string
+  /** The panel's tab bar, so the terminal sits under the same chrome as the changes view. */
+  tabs: ReactNode
+  /** Kept mounted while another tab is in front, so the shell and its scrollback survive. */
+  hidden: boolean
+}
+
+export function TerminalPanel({ api, cwd, tabs, hidden }: TerminalPanelProps) {
+  const host = useRef<HTMLDivElement>(null)
+  const terminal = useRef<Terminal | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const dark = useDarkMode()
+
+  useEffect(() => {
+    const element = host.current
+    if (!element) return
+    const id = crypto.randomUUID?.() ?? `terminal-${Date.now()}-${Math.random()}`
+    const family = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim()
+    const pty = new Terminal({
+      cursorBlink: true,
+      fontSize: 12,
+      lineHeight: 1.25,
+      fontFamily: family || undefined,
+      scrollback: 5000,
+      theme: palettes[currentTheme()],
+    })
+    const fit = new FitAddon()
+    pty.loadAddon(fit)
+    pty.open(element)
+    fit.fit()
+    terminal.current = pty
+
+    const offData = api.onTerminalData((terminalId, chunk) => {
+      if (terminalId === id) pty.write(chunk)
+    })
+    const offExit = api.onTerminalExit((terminalId) => {
+      if (terminalId === id) pty.write("\r\n\x1b[2m[终端已退出]\x1b[0m\r\n")
+    })
+    const input = pty.onData((data) => { void api.writeTerminal(id, data) })
+    const observer = new ResizeObserver(() => {
+      fit.fit()
+      void api.resizeTerminal(id, pty.cols, pty.rows)
+    })
+    observer.observe(element)
+    void api.startTerminal(id, cwd, pty.cols, pty.rows).catch((cause) => {
+      setError(errorText(cause, "无法打开终端。"))
+    })
+
+    return () => {
+      observer.disconnect()
+      offData()
+      offExit()
+      input.dispose()
+      void api.closeTerminal(id)
+      pty.dispose()
+      terminal.current = null
+    }
+  }, [api, cwd])
+
+  useEffect(() => {
+    if (terminal.current) terminal.current.options.theme = palettes[dark ? "dark" : "light"]
+  }, [dark])
+
+  return (
+    <section aria-label="终端" className={`${hidden ? "hidden" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}>
+      <header
+        className="flex shrink-0 items-center gap-x-3 border-b border-line px-3 [-webkit-app-region:drag]"
+        style={{ height: "var(--app-bar-height)" }}
+      >
+        <h2 className="sr-only">终端</h2>
+        {tabs}
+        <code className="min-w-0 truncate text-[11px] text-muted">{cwd}</code>
+      </header>
+      {error && <p role="alert" className="px-4 py-3 text-sm text-danger wrap-anywhere">{error}</p>}
+      <div ref={host} className="min-h-0 flex-1 overflow-hidden px-2 py-1.5" />
+    </section>
+  )
+}

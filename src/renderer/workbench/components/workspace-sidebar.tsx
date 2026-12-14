@@ -360,7 +360,7 @@ export function WorkspaceSidebar({
         aria-orientation="vertical"
         aria-valuenow={width}
         tabIndex={0}
-        className="absolute inset-y-0 right-0 z-10 hidden w-px cursor-col-resize touch-none select-none bg-line before:absolute before:-inset-x-1 before:inset-y-0 hover:bg-accent focus-visible:bg-accent sm:block"
+        className="absolute inset-y-0 right-0 z-10 hidden w-px cursor-col-resize touch-none select-none bg-line before:absolute before:-inset-x-1 before:inset-y-0 hover:bg-muted/40 focus-visible:bg-muted sm:block"
         onPointerDown={(event) => {
           if (event.button !== 0) return
           drag.current = { start: event.clientX, width }

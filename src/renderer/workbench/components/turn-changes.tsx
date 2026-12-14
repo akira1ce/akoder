@@ -48,7 +48,7 @@ export function DiffDivider({ size, setSize }: { size: number; setSize(size: num
   return (
     <div role="separator" tabIndex={0} aria-label="调整变更面板大小" aria-controls="workbench-diff"
       aria-orientation="vertical" aria-valuemin={min} aria-valuemax={max} aria-valuenow={size}
-      className="relative z-10 w-px shrink-0 touch-none cursor-col-resize select-none bg-line before:absolute before:-inset-x-1 before:inset-y-0 hover:bg-accent focus-visible:bg-accent"
+      className="relative z-10 w-px shrink-0 touch-none cursor-col-resize select-none bg-line before:absolute before:-inset-x-1 before:inset-y-0 hover:bg-muted/40 focus-visible:bg-muted"
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.currentTarget.parentElement) return
         const rect = event.currentTarget.parentElement.getBoundingClientRect()

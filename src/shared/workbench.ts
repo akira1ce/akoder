@@ -198,6 +198,13 @@ export interface WorkbenchApi {
   saveProvider(provider: SaveProviderInput): Promise<ProviderView>
   deleteProvider(providerId: string): Promise<void>
   setTheme(theme: Theme): Promise<void>
+  /** Opens a shell in `cwd`; the id is the renderer's, so output can arrive before the call returns. */
+  startTerminal(id: string, cwd: string, cols: number, rows: number): Promise<void>
+  writeTerminal(id: string, data: string): Promise<void>
+  resizeTerminal(id: string, cols: number, rows: number): Promise<void>
+  closeTerminal(id: string): Promise<void>
+  onTerminalData(listener: (id: string, chunk: string) => void): () => void
+  onTerminalExit(listener: (id: string) => void): () => void
   onTaskUpdate(listener: (task: TaskUpdate) => void): () => void
   /** Sent when a notification or an `akoder://` URL asks for a session. */
   onFocusTask(listener: (taskId: string) => void): () => void

@@ -1,8 +1,8 @@
-import { FileDiff, type LucideIcon } from "lucide-react"
+import { FileDiff, SquareTerminal, type LucideIcon } from "lucide-react"
 
 /** Everything the right-hand panel can host. A new tool adds an entry here and a branch in the page. */
 export interface PanelTool {
-  id: "changes"
+  id: "changes" | "terminal"
   /** Menu entry and picker card. */
   label: string
   /** Short name on the tab. */
@@ -20,6 +20,14 @@ export const panelTools: readonly PanelTool[] = [
     description: "本轮改动的文件、逐行 diff，以及提交",
     shortcut: "⌘⇧D",
     icon: FileDiff,
+  },
+  {
+    id: "terminal",
+    label: "打开终端",
+    title: "终端",
+    description: "在当前工作区开一个 shell",
+    shortcut: "⌘⇧T",
+    icon: SquareTerminal,
   },
 ]
 

@@ -27,11 +27,12 @@ Electron · React · Pi SDK
 - 🤖 **Bring your own model** — OpenAI Chat Completions, OpenAI Responses and Anthropic Messages, including relays; context window and output budget are inherited from Pi's model catalog, and relays that only accept the Codex CLI get a matching `User-Agent`
 - 🛡 **Approve before anything is written** — `write` / `edit` / `delete` / `move` show the exact patch first; nothing touches disk until you allow it
 - 🧾 **Per-turn changes** — a diff per file with syntax highlighting, then one click to commit to Git with a generated message and a rollback path
+- 💻 **A real terminal in the panel** — your own shell in the session's workspace (`⇧⌘T`), a PTY, so colours, `vim` and interactive prompts work; it is not sandboxed, because it is you typing, not the agent
 - 🖥 **Read-only shell** — `bash` and read-only `git` queries run inside a macOS Seatbelt sandbox: the project is readable, writes go to `TMPDIR`, there is no network, and credential stores (`~/.ssh`, `~/.codex`, …) are denied
 - 💬 **Steer a running turn** — type while the agent works: send at the next step, or queue it for after the turn; queued instructions are listed above the composer and removable one by one
 - 🧠 **Instructions that stick** — one global `AGENTS.md` edited in Settings, plus any `AGENTS.md` in the workspace, appended to the system prompt
 - 🧩 **Skills, read in place** — every skill under `~/.agents/skills` is listed in the system prompt and loaded with `read` when a task matches; nothing else is scanned, so the prompt stays small; Settings lists them read-only
-- ⌨️ **Keyboard first** — `⌘K` command palette for actions and sessions, `⌘B` sidebar, `⌘L` side panel, `⇧⌘D` changes, `⌘N` new session, `⌘,` settings
+- ⌨️ **Keyboard first** — `⌘K` command palette for actions and sessions, `⌘B` sidebar, `⌘L` side panel, `⇧⌘D` changes, `⇧⌘T` terminal, `⌘N` new session, `⌘,` settings
 - 🔔 **Out of the way, then out of the app** — in-app notices when another session finishes, and a [Vibe Island](https://vibeisland.app/) notch card that clicks back into the exact session through `akoder://task/<id>`
 - 🔌 **MCP tools** — one `mcp.json` for the whole app: paste a server's `mcpServers` snippet and it is merged in, with duplicates refused rather than overwritten; the same page shows what is configured, reveals the file for hand edits, and copies the config. Tools arrive as `mcp__server__tool`, start with the session and stop with it
 - 🎨 **Appearance** — light, dark or system; custom UI and code fonts

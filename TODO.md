@@ -21,6 +21,7 @@
 | M1 | AGENTS.md / 系统提示 | 已实现，待真机验收 |
 | M2 | 运行中引导（插话） | 已实现，待真机验收 |
 | M2 | 快捷键 + 命令面板 | 已实现，待真机验收 |
+| M2 | 终端 | 已实现，待装依赖 + 真机验收 |
 | M2 | MCP 服务器 | 已实现（codegraph 真机跑通），待真机验收 |
 | M3 | 回退 / 分支 | 待设计 |
 | M3 | 跨平台命令能力 | macOS 已重做；Linux / Windows 未做 |
@@ -123,15 +124,27 @@
 - **快捷键总表**：⌘K 命令面板 · ⌘B 侧边栏 · ⌘L 右侧面板 · ⇧⌘D 变更面板 · ⌘N 新建会话 · ⌘, 设置 · Enter 发送/插入 · Shift+Enter 换行。
 - **待真机验收**：⌘K 能搜命令和会话并执行；⌘C/⌘V 在输入框、终端输出、diff 里都正常。
 
+### [~] T9 终端
+- **状态**：代码写完，依赖未装（`node-pty` 是原生模块，需 rebuild 后才有类型），**尚未跑起来过**。
+- **实现**
+  - 选型：`node-pty` + `@xterm/xterm`（真 PTY）。备选 `script -q /dev/null $SHELL -i` 无原生依赖但做不到 resize，故未采用。
+  - `src/main/terminal.ts`：`openTerminal(id, cwd, cols, rows)` / `write` / `resize` / `close` / `closeTerminals()`；一个 id 一个 shell，`cwd` 必须是已存在的绝对目录；`before-quit` 时全部 kill。
+  - IPC：`startTerminal` / `writeTerminal` / `resizeTerminal` / `closeTerminal`，输出走 `workbench:terminalData`、`workbench:terminalExit` 两个事件；沿用 `handle()` 的 sender 校验。
+  - `terminal-panel.tsx`：xterm + FitAddon，`ResizeObserver` → `resize`，主题跟随深浅色（配色对齐 index.html 背景）。
+  - `panel-tools.tsx` 加 `terminal` 条目，`⇧⌘T` / 命令面板都能打开；右侧面板改为常驻挂载（`hidden` 切换），⌘L 收起再展开、切到「变更」都保留同一个 shell 和滚动历史。
+  - `electron-builder.yml`：`node-pty` 进 `asarUnpack`。
+- **安全**：终端**不套沙箱**——它是用户自己的 shell，不是 agent 的只读 `bash`；因此能写工作区、能联网，这是预期行为。
+- **待验证**：`yarn add node-pty @xterm/xterm @xterm/addon-fit` → `npx @electron/rebuild -f -w node-pty` → `yarn typecheck && yarn test`；手动：开 tab 跑 `ls`/`vim`、拖面板宽度、⌘L 往返、关 tab 后 `ps` 无残留；`yarn dist:local` 后再验一遍。
+
 ## M3 深度能力
 
-### [ ] T9 回退 / 分支
+### [ ] T10 回退 / 分支
 - **目标**：从任意一条用户消息「从这里重来」：截断后续内容、恢复当时的输入、可以带一句说明（走 pi 的分支摘要）。也可只读回看旧分支。
 - **改动点**：`src/main/tasks.ts` 用 `getUserMessagesForForking()` + `navigateTree(entryId, { summarize, customInstructions })`；IPC `forkTask`；`src/renderer/workbench/components/task-conversation.tsx` 每条用户消息加操作；`src/renderer/workbench/store.ts` 历史缓存要能整体替换（现在是 append-only）。
 - **风险**：`turnChangesType` 的自定义 entry 在旧分支上仍存在，回退后本轮的「变更行」语义要对齐（建议回退时同时截断即可，不要试图复用）。`getTaskHistory` 的分页游标也要能失效重取。
 - **验收**：从第 2 轮重来后，第 3 轮及之后不可见但未丢失（切回旧分支能看到）；再次运行产生新分支；变更面板不展示被抛弃分支的文件变更。
 
-### [ ] T10 跨平台命令能力
+### [ ] T11 跨平台命令能力
 - **macOS 已重做（2026-12-12）**：原来的"读白名单"在 macOS 26/27 上会让进程启动即 SIGABRT（`deny default` 下读 `/` 被拒 → 退出码 134、无 stderr）。现在改成 Codex 的思路：`(allow file-read*)` + `(deny file-read* <凭据目录>)` + 写只到 TMPDIR + 不写任何 `network-*` 规则（= 禁网）。实测 bash / git / node / python3 / npm 全部可用，工作区与 `~` 写入被拒，`~/.ssh`、`~/.codex` 读取被拒，DNS 被拒。
   - 取舍：agent 能读工作区外的普通文件（凭据目录除外）。原来的隔离更严但会崩，且要跟着 macOS 版本追平台面。
   - 待办：`(allow process-exec)` 现在不限制可执行文件（Codex 同款），后续可收窄；`sysctl-read` 仍是全开。

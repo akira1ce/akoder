@@ -35,6 +35,10 @@ const workbench: WorkbenchApi = {
   saveProvider: (provider) => ipcRenderer.invoke("workbench:saveProvider", provider),
   deleteProvider: (id) => ipcRenderer.invoke("workbench:deleteProvider", id),
   setTheme: (theme) => ipcRenderer.invoke("workbench:setTheme", theme),
+  startTerminal: (id, cwd, cols, rows) => ipcRenderer.invoke("workbench:startTerminal", id, cwd, cols, rows),
+  writeTerminal: (id, data) => ipcRenderer.invoke("workbench:writeTerminal", id, data),
+  resizeTerminal: (id, cols, rows) => ipcRenderer.invoke("workbench:resizeTerminal", id, cols, rows),
+  closeTerminal: (id) => ipcRenderer.invoke("workbench:closeTerminal", id),
   onTaskUpdate: (listener) => {
     const receive = (_event: IpcRendererEvent, task: TaskUpdate) => listener(task)
     ipcRenderer.on("workbench:taskUpdate", receive)
@@ -44,6 +48,16 @@ const workbench: WorkbenchApi = {
     const receive = (_event: IpcRendererEvent, taskId: string) => listener(taskId)
     ipcRenderer.on("workbench:focusTask", receive)
     return () => ipcRenderer.removeListener("workbench:focusTask", receive)
+  },
+  onTerminalData: (listener) => {
+    const receive = (_event: IpcRendererEvent, id: string, chunk: string) => listener(id, chunk)
+    ipcRenderer.on("workbench:terminalData", receive)
+    return () => ipcRenderer.removeListener("workbench:terminalData", receive)
+  },
+  onTerminalExit: (listener) => {
+    const receive = (_event: IpcRendererEvent, id: string) => listener(id)
+    ipcRenderer.on("workbench:terminalExit", receive)
+    return () => ipcRenderer.removeListener("workbench:terminalExit", receive)
   },
   consumeFocusRequest: () => ipcRenderer.invoke("workbench:consumeFocusRequest"),
 }

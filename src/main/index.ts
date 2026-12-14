@@ -7,6 +7,7 @@ import { readAgentPrompt, saveAgentPrompt } from "./agent-prompt.ts"
 import { listSkills } from "./skills.ts"
 import { mergeMcp, mcpConfigFile, previewMcp, readMcp } from "./mcp.ts"
 import { hydratePath } from "./shell-path.ts"
+import { closeTerminal, closeTerminals, openTerminal, resizeTerminal, writeTerminal } from "./terminal.ts"
 import { taskIdFromUrl } from "./akoder-url.ts"
 import { Settings } from "./settings.ts"
 import type { TaskEvent } from "./tasks.ts"
@@ -79,6 +80,12 @@ function text(value: unknown): string {
   return value.trim()
 }
 
+/** Terminal size comes from the renderer, so anything unusable falls back to 80x24. */
+function size(value: unknown) {
+  const number = Number(value)
+  return Number.isFinite(number) && number >= 2 && number <= 1000 ? Math.trunc(number) : 0
+}
+
 /** Mirrors a task's life cycle into Vibe Island's notch card, when the app is installed. */
 function relayToVibeIsland(task: { id: string; workspace: string }, event: TaskEvent) {
   notifyVibeIsland(toVibeIslandEvent(task, event))
@@ -98,10 +105,12 @@ async function start() {
   if (savedTheme === "light" || savedTheme === "dark" || savedTheme === "system") nativeTheme.themeSource = savedTheme
   const providers = await Providers.open(settings, safeStorage)
   ensureVibeIslandManifest()
-  const tasks = await Tasks.open(storage, providers, (task) => {
+  const tasks = await Tasks.open(storage, providers, (task) => send("taskUpdate", task), relayToVibeIsland)
+  /** The window can be closed while a task or a shell keeps running. */
+  function send(channel: string, ...args: unknown[]) {
     const contents = window?.webContents
-    if (contents && !contents.isDestroyed()) contents.send("workbench:taskUpdate", task)
-  }, relayToVibeIsland)
+    if (contents && !contents.isDestroyed()) contents.send(`workbench:${channel}`, ...args)
+  }
   const appearance = () => {
     const value = settings.current.appearance
     const record = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -221,8 +230,23 @@ async function start() {
     await settings.update((current) => ({ ...current, theme: value }))
   })
 
+  handle("startTerminal", (id, cwd, cols, rows) => {
+    openTerminal(text(id), text(cwd), size(cols) || 80, size(rows) || 24, {
+      data: (terminalId, chunk) => send("terminalData", terminalId, chunk),
+      exit: (terminalId) => send("terminalExit", terminalId),
+    })
+  })
+  handle("writeTerminal", (id, data) => {
+    if (typeof data !== "string") throw new Error("无效的终端输入")
+    writeTerminal(text(id), data)
+  })
+  // A hidden terminal reports its next real size on show, so a 0 falls back instead of erroring.
+  handle("resizeTerminal", (id, cols, rows) => resizeTerminal(text(id), size(cols) || 80, size(rows) || 24))
+  handle("closeTerminal", (id) => closeTerminal(text(id)))
+
   app.once("before-quit", (event) => {
     event.preventDefault()
+    closeTerminals()
     void tasks.close().finally(() => app.quit())
   })
 

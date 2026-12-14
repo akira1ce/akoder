@@ -10,6 +10,7 @@ import { TaskNotices } from "./components/task-notices.tsx"
 import { CommandPalette, type PaletteCommand } from "./components/command-palette.tsx"
 import { PanelPicker, type PanelTool } from "./components/panel-tools.tsx"
 import { PanelTabs } from "./components/panel-tabs.tsx"
+import { TerminalPanel } from "./components/terminal-panel.tsx"
 import { ChangesPanel, DiffDivider } from "./components/turn-changes.tsx"
 import { WorkbenchHeader } from "./components/workbench-header.tsx"
 import { WorkspaceSidebar, type WorkspaceSidebarHandle } from "./components/workspace-sidebar.tsx"
@@ -149,6 +150,9 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
       } else if (key === "d" && event.shiftKey && taskId) {
         event.preventDefault()
         openTool("changes")
+      } else if (key === "t" && event.shiftKey && taskId) {
+        event.preventDefault()
+        openTool("terminal")
       } else if (key === "n" && workspacePath) {
         event.preventDefault()
         void createTask(workspacePath)
@@ -236,6 +240,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     { id: "add-workspace", label: "添加工作区", disabled: pending !== null, run: () => { void addWorkspace() } },
     ...(taskId ? [
       { id: "changes", label: "打开变更面板", hint: "⇧⌘D", run: () => openTool("changes") },
+      { id: "terminal", label: "打开终端", hint: "⇧⌘T", run: () => openTool("terminal") },
       {
         id: "compact", label: "压缩上下文", hint: context?.tokens ? `≈${context.tokens}` : undefined,
         disabled: !context || (context.tokens ?? 0) === 0 || busy,
@@ -348,30 +353,40 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
             <Composer api={api} taskId={taskId} />
           </div>
         </main>
-        {panelVisible && (
+        {taskId && (
           <>
-            <DiffDivider size={diffSize} setSize={setDiffSize} />
+            {panelVisible && <DiffDivider size={diffSize} setSize={setDiffSize} />}
+            {/* Kept in the tree while hidden so the shell and its scrollback outlive ⌘L. */}
             <aside
               id="workbench-panel"
               aria-label="右侧面板"
               style={{ flexBasis: `${diffSize}%` }}
-              className="flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden bg-canvas/85 backdrop-blur-xl"
+              className={`${panelVisible ? "flex" : "hidden"} min-h-0 min-w-0 shrink-0 flex-col overflow-hidden bg-canvas/85 backdrop-blur-xl`}
             >
+              {tabs.includes("terminal") && (
+                <TerminalPanel
+                  key={taskId}
+                  api={api}
+                  cwd={task?.workspace ?? ""}
+                  tabs={panelTabs}
+                  hidden={toolShowing !== "terminal"}
+                />
+              )}
               {toolShowing === "changes" ? (
                 <ChangesPanel
-                  key={taskId ?? ""}
+                  key={taskId}
                   tabs={panelTabs}
                   api={api}
-                  taskId={taskId!}
+                  taskId={taskId}
                   changes={openDiff?.historical ?? latest}
                   latest={!openDiff?.historical}
                   busy={busy}
                   loading={!history && !openDiff?.historical}
                   onClose={closeTool}
                 />
-              ) : (
+              ) : toolShowing === null ? (
                 <PanelPicker onPick={pickTool} />
-              )}
+              ) : null}
             </aside>
           </>
         )}
