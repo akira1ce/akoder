@@ -77,7 +77,8 @@ export function App({ api }: { api?: WorkbenchApi }) {
       <Routes>
         <Route path="/" element={<WorkbenchPage api={api} />} />
         <Route path="/settings" element={<SettingsLayout />}>
-          <Route index element={<ProviderSettingsPage api={api} />} />
+          <Route index element={<Navigate to="/settings/appearance" replace />} />
+          <Route path="providers" element={<ProviderSettingsPage api={api} />} />
           <Route path="agent" element={<AgentSettingsPage api={api} />} />
           <Route path="appearance" element={<AppearanceSettingsPage api={api} />} />
           <Route path="profile" element={<ProfileSettingsPage api={api} />} />

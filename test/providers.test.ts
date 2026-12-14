@@ -102,6 +102,17 @@ test("rejects unsupported APIs, invalid base URLs, and duplicate model IDs", asy
   assert.deepEqual(providers.list(), [])
 })
 
+test("keeps an optional website and rejects non-HTTP ones", async (t) => {
+  const directory = await storage(t)
+  const providers = await openProviders(directory)
+  const saved = await providers.save({ ...relay, website: "https://relay.example/docs" })
+  assert.equal(saved.website, "https://relay.example/docs")
+  assert.equal((await openProviders(directory)).list()[0].website, "https://relay.example/docs")
+  await assert.rejects(providers.save({ ...relay, name: "Bad site", website: "javascript:alert(1)" }), /官网地址/)
+  await assert.rejects(providers.save({ ...relay, name: "Bad site", website: "https://user:secret@relay.example" }), /官网地址/)
+  assert.deepEqual(providers.list().map((item) => item.name), ["DeepSeek relay"])
+})
+
 test("rejects conflicting provider names on creation and rename, ignoring case and surrounding spaces", async (t) => {
   const providers = await openProviders(await storage(t))
   const first = await providers.save(relay)

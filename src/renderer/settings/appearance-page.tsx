@@ -80,6 +80,10 @@ export function AppearanceSettingsPage({ api }: { api: WorkbenchApi }) {
           <input className={field} value={draft.fontFamily} placeholder={sansDefault} spellCheck={false}
             onChange={(event) => update({ fontFamily: event.target.value })} />
         </label>
+        <p className="-mt-2 text-xs leading-5 text-muted">
+          强烈推荐 <a href="https://github.com/lxgw/LxgwWenkai" target="_blank" rel="noreferrer"
+            className="font-medium text-focus underline underline-offset-2">霞鹜文楷（LXGW WenKai）</a>：免费开源的中文字体，中英混排更耐看。装好后在这里填 <code className="font-mono">'LXGW WenKai'</code>。
+        </p>
         <label className="grid gap-1.5 text-sm font-medium">
           代码字体
           <input className={field} value={draft.monoFontFamily} placeholder={monoDefault} spellCheck={false}

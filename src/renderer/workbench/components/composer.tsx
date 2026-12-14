@@ -160,7 +160,7 @@ export function Composer({ api, taskId }: ComposerProps) {
           {canEdit && (hasProviders ? (
             <ModelPicker providers={providers} value={model} label={modelLabel} disabled={active || Boolean(draft.pending)} onChange={(value) => { void chooseModel(value) }} />
           ) : (
-            <Link to="/settings" className="rounded-md px-2 py-1.5 text-xs font-medium text-ink hover:bg-accent-soft">配置模型供应商</Link>
+            <Link to="/settings/providers" className="rounded-md px-2 py-1.5 text-xs font-medium text-ink hover:bg-accent-soft">配置模型供应商</Link>
           ))}
           {selected && context && (
             <ContextControl context={context} busy={context.compacting || draft.pending === "compact"} disabled={!canCompact} onCompact={() => { void compact() }} />

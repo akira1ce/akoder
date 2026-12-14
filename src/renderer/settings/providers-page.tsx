@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react"
+import { ExternalLink, Plus } from "lucide-react"
 import { useRef } from "react"
 import type { WorkbenchApi } from "../../shared/workbench.ts"
 import { Button } from "../components/button.tsx"
@@ -30,7 +30,22 @@ export function ProviderSettingsPage({ api }: { api: WorkbenchApi }) {
           {providers.map((item) => (
             <li key={item.id} className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:gap-4 sm:px-4">
               <div className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium" title={item.name}>{item.name}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate text-sm font-medium" title={item.name}>{item.name}</span>
+                  {item.website && (
+                    <a
+                      href={item.website}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`打开 ${item.name} 官网`}
+                      title={item.website}
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded text-xs text-muted hover:text-ink focus-visible:-outline-offset-2"
+                    >
+                      <ExternalLink size={12} aria-hidden="true" />
+                      官网
+                    </a>
+                  )}
+                </span>
                 <code className="mt-0.5 block truncate text-xs text-muted" title={item.baseUrl}>{item.baseUrl}</code>
               </div>
               <Button

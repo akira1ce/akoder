@@ -14,11 +14,9 @@
 | 里程碑 | 项 | 状态 |
 | --- | --- | --- |
 | M0 | 打包分发 | 已验收（CSP / 签名 / URL scheme），dmg 安装路径未测 |
-| M0 | Codex 客户端身份 | 已验收 |
-| M1 | 完成后通知 | 已验收（Vibe Island + 应用内提示），点击回跳待真机确认 |
-| M1 | 会话改名 | 已验收 |
 | M1 | 工作区移除 | 已实现，待真机验收 |
 | M1 | AGENTS.md / 系统提示 | 已实现，待真机验收 |
+| M1 | 配置备份（导入 / 导出） | 未开始，方案已定 |
 | M2 | 运行中引导（插话） | 已实现，待真机验收 |
 | M2 | 快捷键 + 命令面板 | 已实现，待真机验收 |
 | M2 | 终端 | 已实现，待装依赖 + 真机验收 |
@@ -51,39 +49,9 @@
 - **后续（有 Developer ID 时）**：补 hardened runtime + notarize，x64 包在 Intel / Rosetta 下再验一次。
 - **验收**：安装后能添加工作区 → 新建会话 → 跑一轮含 `read`/`grep`/`bash` 的任务 → 提交变更。
 
-### [x] T2 Codex 客户端身份
-- **状态**：已实现，只改 `identity.userAgent`（按你的意见：不用 headers / attribution / `openai-codex-responses`）。剩下的是用真实中转验收。
-- **实现**
-  - `src/shared/providers.ts`：`ProviderConfig.client?: { preset: "default" | "codex"; userAgent?: string }`，默认 UA 常量为 `codexUserAgent`（`codex_cli_rs/0.50.0`）。
-  - `src/main/providers.ts`：`parseClient` 校验预设与 UA（空白、换行、超 256 字符都拒；`default` 不允许自定义 UA）；`register()` 在 `streamSimple` 里合并 `identity: { ...options.identity, userAgent: { custom } }`，只覆盖 UA，保留 pi 自己的其它身份字段。
-  - `src/renderer/settings/provider-editor.tsx`：新增「客户端身份」选择；选 Codex 时出现可编辑的 User-Agent（默认已填）；偏离默认值才写进 `settings.json`。
-  - 测试：`test/providers.test.ts` 新增两条 —— 默认发出 `pi/` 、codex 发出预设/自定义 UA；非法预设与 UA 被拒。
-- **已验收**：真实中转上能流式回复。
-- **已知边界**：只伪装 User-Agent。若中转要求 `originator: codex_cli_rs` 或 Codex 特有的 `/responses` 载荷，需要返回这里加 headers 预设或新增 `openai-codex-responses` 接口格式（`pi-ai` 已自带该 API 实现）。
-
 ---
 
 ## M1 补缝与高频收益
-
-### [x] T3 完成后通知
-- **决定**：OS 通知不做了（做过一版已回退）。离开 app 时交给 Vibe Island 的刘海卡片，app 内只留一条轻量提示。
-- **Vibe Island（`src/main/vibe-island.ts`）**
-  - 走它的 custom agent 协议：`~/.vibe-island/bin/vibe-island-bridge --source akoder`，一条命令一个事件，JSON 走 stdin，2 秒超时、忽略输出、串行发送；bridge 不存在就整体 no-op。
-  - `toVibeIslandEvent()` 把 `TaskEvent` 映射成它的字段：`started→SessionStart`、`prompt→UserPromptSubmit`、`tool→Pre/PostToolUse`、`settled→Stop/StopFailure`（带 `last_assistant_message`）、`approval→Notification(permission_prompt)`、`closed→SessionEnd`。
-  - 会话 id 用 task 的 UUID、`cwd` 用 workspace（它的文档要求随机 UUID，否则点击可能串窗口）；source 名 `akoder` 符合命名规则且不撞内置 agent（有单测守着）。
-  - 首次启动写入 `~/.vibe-island/integrations/akoder.json`（只在缺失时写）：`displayName` + `bundleIdentifier` + `jumpRule: akoder://task/{raw_session_id}`。
-  - **点击回跳**：`electron-builder.yml` 声明 `CFBundleURLTypes`（scheme `akoder`）；主进程 `app.setAsDefaultProtocolClient` + `open-url` → `taskIdFromUrl()`（严格校验 `akoder://task/<uuid>`）→ `focusTask()`；冷启动时 URL 先于窗口到达，先存 `pendingFocus`，渲染进程挂载后 `consumeFocusRequest()` 取走。实测：Development 证书签名 + 装到 `~/Applications` + `lsregister -f` 后 `open "akoder://task/<uuid>"` 能路由并拉起 app；未签名包路由失败（对照组 `kLSApplicationNotFoundErr`）。
-  - 本机 keychain 有两张同名 Apple Development 证书，electron-builder 签名会报 `ambiguous`；新增 `dist:local` 脚本：先出未签名包，再用证书 SHA 补签（`codesign --force --deep --sign <SHA>`，验证 `--verify --deep --strict` 通过）。
-- **应用内提示（`task-notices.tsx` + store）**：只在"你正看着别的会话"时出现——后台会话 running→idle/error 或转入 waiting；右下角卡片，点击切过去并自动清除，8 秒后消失，最多 3 条。
-- **验证**：单测覆盖事件映射与提示触发条件；用真实 `Tasks` + faux 模型跑了一轮，`bridge.log` 里能看到 `event=UserPromptSubmit / Stop / SessionEnd`（source `akoder`），没有 `send failed`。
-- **待真机确认**：刘海卡片出现、状态随工具调用变化、**点卡片能否把 Akoder 提到前台**（这一条 Vibe Island 没保证）。iPhone 转发按你的决定不使用。
-
-### [x] T4 会话改名
-- **实现**
-  - `src/main/tasks.ts`：新增 `Tasks.rename()`（空白拒绝、超 80 字拒绝、压缩连续空白；写盘失败回滚）；`saveRecord` 现在把 `title` 一起写进 `task.json`；`Tasks.open` 读回；新会话首次创建时把名字同步给 Pi（`session.setSessionName`），改名时若有会话也同步。
-  - IPC：`workbench:renameTask` → preload → `WorkbenchApi.renameTask` → `page.tsx` 里 `receiveTask`。
-  - `workspace-sidebar.tsx`：双击或 `F2` 进入行内编辑，`Enter` 保存、`Esc` 取消、失焦保存；空名不算错误，直接保留原名；失败时在列表上方显示一条 `role="alert"`。
-- **已验收**：真机确认改名、取消、重启保持。
 
 ### [~] T5 工作区移除
 - **决定**（2026-12-12）：移除工作区时**连同其下会话一起删除**（磁盘上的项目文件不动）。
@@ -104,7 +72,16 @@
 - **验证**：单测覆盖读写与校验（正文不进 settings.json）；用真实 `Tasks` + faux 模型跑一轮，确认 `systemPrompt` 同时包含全局指令、工作区 `AGENTS.md`，且 pi 的内置提示仍在（长度 3020）。
 - **待真机验收**：设置里填「回答一律使用中文」→ 保存 → 新开一个会话确认生效；改文件后用编辑器直接改内容，重新打开设置页能看到。
 
-## M2 交互## M2 交互
+### [ ] T12 配置备份（导入 / 导出）
+- **取舍**：跨机只备份**配置层**三处 —— `settings.json`（去 `encryptedApiKey`）、`<userData>/pi/AGENTS.md`（正文）、`<userData>/mcp.json`。会话、附件、`workspaces/`、`pi/mcp-auth.json` 都不进包：它们绑绝对路径或本机凭据。
+- **导出格式**：单文件 JSON `{ version: 1, theme, appearance, profile, agent: { name, description, content }, providers: [...], mcp: { servers } }`。`mcp.json` 的 `env` / `headers` 默认剥离（常含明文 token），导出时显式勾选才带。
+- **导入**：预览 → 校验 → 合并 → 补 key。校验直接复用 `parseProvider` / `parseModel` / `parseClient` / `parseMcpImport`；预览与合并交互照搬设置页已有的 `previewMcp` / `mergeMcp`；provider 按 `baseUrl + api + name` 去重（不按 uuid），落地后逐个提示补 API Key。
+- **阻塞点**：`Providers.save()` 强制要求 apiKey（`src/main/providers.ts:291-295`），需要一条「先落地、缺 key 待补」的路径 + UI 上把该 provider 标成未配置。这是本项唯一要动的业务逻辑。
+- **不做**：会话、附件、工作区记录、任何 token / key；也不做整目录迁移工具。
+- **风险**：`settings.json` 没有 schema 版本号，所以导出文件必须自带 `version`，导入遇到未知版本直接拒绝。
+- **验收**：导出 → 清空 provider key → 导入到另一个 userData → provider 显示未配置 → 补 key 后能跑一轮；`AGENTS.md` 正文与 MCP 列表导入后完全一致。
+
+## M2 交互
 
 ### [~] T7 运行中引导（插话）
 - **实现**
@@ -160,6 +137,7 @@
 
 ## 已完成的小改进
 
+- 每轮回复下方显示该轮用量（合计 token / 缓存命中率 / 费用；悬停看请求次数与输入、缓存读写、输出明细）。数据从 session entries 的 `usage` 现算，翻页与重启后都正确；价格未知或 provider 不报 cache token 时对应字段隐藏；翻页从会话中间开始时不计入残缺的一轮。
 - MCP：`<userData>/mcp.json` 一处配置（不读项目 `.pi/mcp.json`），设置页列表 + 「新增」弹窗粘贴 `mcpServers` 片段后合并进文件，同名一律拒绝、不覆盖；`previewMcp` / `mergeMcp` / `revealMcp` 三个 IPC，合并后 `reloadIdleSessions()`。会话侧两步缺一不可：`session.bindExtensions()` 才会触发 MCP 扩展的 `session_start`，`tools` 白名单要带 `mcp__*` 否则工具注册了也不给模型看；`stopSession()` 先发 `session_shutdown` 再 `dispose()`，否则 `codegraph` 之类的子进程会残留。
 - PATH：`src/main/shell-path.ts` 启动时从登录 shell 取一次 PATH（5s 超时、输出不像 PATH 就丢弃），打包版从 Finder 启动也能拉起 nvm/fnm/Homebrew 装的命令。
 - 技能：只读 `~/.agents/skills`（`additionalSkillPaths`），文件通过 `read` 读取（`createFileTools` 增加只读根目录）；不扫描工作区 `.pi/skills` 与 packages，避免系统提示膨胀。
@@ -177,7 +155,7 @@
 - 自动压缩开关、推理档位（`setThinkingLevel`）、自动重试状态展示。
 - 默认模型可选（现在是第一个已配置供应商的第一个模型，`providers.ts:210`）。
 - 模型高级参数：`reasoning` / `compat` 仍只能改 `settings.json`（`contextWindow` / `maxTokens` 已由目录继承兜底）。
-- 用量统计（`getSessionStats` 的 token/cost）、会话导出（`exportToHtml` / `exportToJsonl`）。
+- 会话级用量汇总（`getSessionStats`）与缓存漏读统计；会话导出（`exportToHtml` / `exportToJsonl`）。每轮用量已在回复下方展示。
 - 文件树浏览、会话全文搜索。
 - 图片输入（模型 `input: ["image"]`，现在靠「粘贴存文件 → 让模型 read」绕过）。
 - 自动更新（`electron-updater`）与打包产物瘦身（pi 的 docs/examples、Streamdown 语法包）。

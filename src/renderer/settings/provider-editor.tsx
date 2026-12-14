@@ -36,6 +36,7 @@ function providerDraft(provider?: ProviderView) {
   return {
     name: provider?.name ?? "",
     baseUrl: provider?.baseUrl ?? "",
+    website: provider?.website ?? "",
     api: provider?.api ?? providerApis[0],
     apiKey: "",
     client: provider?.client?.preset ?? "default" as ClientPreset,
@@ -98,6 +99,7 @@ export function ProviderEditor({ api, ref }: ProviderEditorProps) {
         id: provider?.id,
         name: draft.name.trim(),
         baseUrl: draft.baseUrl.trim(),
+        ...(draft.website.trim() && { website: draft.website.trim() }),
         api: draft.api,
         ...(apiKey && { apiKey }),
         client: draft.client === "codex"
@@ -172,6 +174,17 @@ export function ProviderEditor({ api, ref }: ProviderEditorProps) {
                   value={draft.baseUrl}
                   onChange={(event) => updateDraft({ baseUrl: event.target.value })}
                   required
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium">
+                官网地址
+                <input
+                  type="url"
+                  spellCheck={false}
+                  className={`${fieldClassName} font-mono`}
+                  placeholder="https://example.com"
+                  value={draft.website}
+                  onChange={(event) => updateDraft({ website: event.target.value })}
                 />
               </label>
               <div className="grid gap-1.5">

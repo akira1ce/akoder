@@ -109,7 +109,8 @@ function parseProvider(value: Record<string, unknown>, id: string): ProviderConf
   const models = value.models.map(parseModel)
   if (new Set(models.map((item) => item.id)).size !== models.length) throw new Error("供应商内的模型 ID 不能重复")
   const client = parseClient(value.client)
-  return { id, name, baseUrl, api, models, ...(client && { client }) }
+  const website = parseWebsite(value.website)
+  return { id, name, baseUrl, api, models, ...(website && { website }), ...(client && { client }) }
 }
 
 function parseClient(value: unknown): ProviderClient | undefined {
@@ -123,6 +124,18 @@ function parseClient(value: unknown): ProviderClient | undefined {
   const userAgent = input.userAgent.trim()
   if (!userAgent || userAgent.length > 256 || /[\r\n]/u.test(userAgent)) throw new Error("User-Agent 格式无效")
   return { preset, userAgent }
+}
+
+function parseWebsite(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== "string") throw new Error("官网地址必须是字符串")
+  const website = value.trim()
+  if (!website) return undefined
+  const url = URL.parse(website)
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+    throw new Error("官网地址必须是无账号、密码的 HTTP 或 HTTPS 地址")
+  }
+  return website
 }
 
 function parseKey(value: unknown): string {

@@ -66,7 +66,7 @@ export function SettingsLayout() {
               icon={<Server className="text-muted" />}
               className="mt-1 w-full justify-start text-[13px] font-medium aria-[current=page]:bg-accent-soft focus-visible:-outline-offset-2"
             >
-              <NavLink to="/settings" end>模型供应商</NavLink>
+              <NavLink to="/settings/providers">模型供应商</NavLink>
             </Button>
           </nav>
         </div>

@@ -34,6 +34,8 @@ export interface ProviderConfig {
   id: string
   name: string
   baseUrl: string
+  /** Homepage; the settings list opens it in the browser. */
+  website?: string
   api: ProviderApi
   models: ProviderModel[]
   client?: ProviderClient
