@@ -22,7 +22,7 @@
 | M2 | 终端 | 已实现，待装依赖 + 真机验收 |
 | M2 | MCP 服务器 | 已实现（codegraph 真机跑通），待真机验收 |
 | M3 | 回退 / 分支 | 待设计 |
-| M3 | 跨平台命令能力 | macOS 已重做；Linux / Windows 未做 |
+| M3 | 跨平台命令能力 | 不做：只支持 macOS（见 T11） |
 
 ---
 
@@ -122,13 +122,18 @@
 - **风险**：`turnChangesType` 的自定义 entry 在旧分支上仍存在，回退后本轮的「变更行」语义要对齐（建议回退时同时截断即可，不要试图复用）。`getTaskHistory` 的分页游标也要能失效重取。
 - **验收**：从第 2 轮重来后，第 3 轮及之后不可见但未丢失（切回旧分支能看到）；再次运行产生新分支；变更面板不展示被抛弃分支的文件变更。
 
-### [ ] T11 跨平台命令能力
+### [x] T11 跨平台命令能力：不做（2026-12-15 决定）
+
+**决定**：只发布 macOS 版，Linux / Windows 不兼容、不打包、不给降级路径。`command-tools.ts` 里 `process.platform !== "darwin"` 的早退保留，作为「绝不会静默跑无沙箱命令」的保险。
+
+下面是当时的分析与若反悔需要改的点，留档备查。
+
 - **macOS 已重做（2026-12-12）**：原来的"读白名单"在 macOS 26/27 上会让进程启动即 SIGABRT（`deny default` 下读 `/` 被拒 → 退出码 134、无 stderr）。现在改成 Codex 的思路：`(allow file-read*)` + `(deny file-read* <凭据目录>)` + 写只到 TMPDIR + 不写任何 `network-*` 规则（= 禁网）。实测 bash / git / node / python3 / npm 全部可用，工作区与 `~` 写入被拒，`~/.ssh`、`~/.codex` 读取被拒，DNS 被拒。
   - 取舍：agent 能读工作区外的普通文件（凭据目录除外）。原来的隔离更严但会崩，且要跟着 macOS 版本追平台面。
   - 待办：`(allow process-exec)` 现在不限制可执行文件（Codex 同款），后续可收窄；`sysctl-read` 仍是全开。
 - **命令走了真实的 Git 二进制（2026-12-12）**：`/usr/bin/git` 是 Xcode 桩，会先起 `xcrun` 并往 stderr 打 DVT/xcodebuild 噪音。现在 `src/main/git-binary.ts` 统一解析出 CLT/Homebrew 的 git，命令 PATH 和提交流程都用它。
 - **只读被拒时给出可执行的下一步**：沙箱拒绝后会追加提示（写文件用 write/edit/delete/move，提交让用户在编辑器或终端里做），并写进 bash 工具的描述与 prompt guidelines，避免模型反复尝试 `git commit`。
-- **目标**：Linux（至少）能用 bash/git 工具；Windows 给出明确降级提示而不是静默缺失。
+- ~~**目标**：Linux（至少）能用 bash/git 工具；Windows 给出明确降级提示而不是静默缺失。~~
 - **现状**：`src/main/command-tools.ts` 在非 macOS 直接 `return []`，等于 Linux/Windows 上 agent 没有命令能力，UI 无任何提示。
 - **改动点**：抽一层 `createSandbox(platform)`；Linux 走 `bwrap`（bubblewrap）实现同样的「只读工作区 + 可写 TMPDIR + 禁网」策略，存在性探测 + 缺失时降级；Windows 先降级为「只读工具集 + 明示」；`src/renderer/workbench/constant.ts` / 顶栏加能力提示。
 - **验收**：Linux 上 `bash` 能跑 `ls`、不能写工作区、能写 `TMPDIR`；无 bwrap 时 UI 明确说明且任务仍可运行（只能改文件）。

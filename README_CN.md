@@ -100,7 +100,7 @@ src/
 
 ## 说明
 
-- 命令沙箱只在 macOS 上有，其它平台不会注册 `bash` 和 `git` 工具。
+- 只支持 macOS：`bash` 和 `git` 依赖 macOS Seatbelt 沙箱，所以只在 macOS 上打包与提供支持。
 - 沙箱对项目是只读的，所以 agent 执行 `git commit` 会失败 —— 这是有意的，提交请在编辑器或终端里做。
 - 只加载 `~/.agents/skills` 一处技能，工作区的 `.pi/skills` 和 packages 都不扫描。
 - MCP 只有 `mcp.json` 一处配置，不读项目里的 `.pi/mcp.json`；粘贴合并不覆盖同名服务器。

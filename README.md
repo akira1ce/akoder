@@ -104,7 +104,7 @@ src/
 
 ## Notes
 
-- The shell sandbox is macOS-only; on other platforms the `bash` and `git` tools are not registered.
+- macOS only: `bash` and `git` rely on the macOS Seatbelt sandbox, so the app is packaged and supported for macOS alone.
 - The sandbox is read-only for the project, so `git commit` from the agent fails by design — commit in your editor or terminal.
 - `~/.agents/skills` is the only skill source; workspace `.pi/skills` and packages are not scanned.
 - `mcp.json` is the only MCP config — a project's `.pi/mcp.json` is never read, and pasting never replaces a name that already exists.
