@@ -3,7 +3,6 @@ import { useRef, useState } from "react"
 import type { ChangedFile, TurnChanges, WorkbenchApi } from "../../../shared/workbench.ts"
 import { Button } from "../../components/button.tsx"
 import { DiffDialog, FileDiffList, FileDiffTree, LineCounts } from "./file-diff.tsx"
-import { TurnCommitDialog } from "./turn-commit-dialog.tsx"
 
 function TurnLineCounts({ files }: { files: readonly ChangedFile[] }) {
   return <LineCounts additions={files.reduce((sum, file) => sum + file.additions, 0)}
@@ -60,7 +59,6 @@ interface PanelContentProps {
   taskId: string
   changes: TurnChanges | undefined
   latest: boolean
-  busy: boolean
   loading: boolean
 }
 
@@ -75,7 +73,7 @@ function rememberedView(): "list" | "tree" {
   }
 }
 
-function PanelContent({ api, taskId, changes, latest, busy, loading }: PanelContentProps) {
+function PanelContent({ api, taskId, changes, latest, loading }: PanelContentProps) {
   const [opened, setOpened] = useState<number | null>(null)
   const [view, setView] = useState<"list" | "tree">(rememberedView)
   const files = changes?.files ?? []
@@ -104,7 +102,6 @@ function PanelContent({ api, taskId, changes, latest, busy, loading }: PanelCont
             <Button variant="ghost" size="sm" icon={view === "list" ? <ListTree /> : <List />}
               title={view === "list" ? "按目录树显示" : "按列表显示"} aria-label={view === "list" ? "按目录树显示" : "按列表显示"}
               onClick={() => switchView(view === "list" ? "tree" : "list")} />
-            {latest && changes && <TurnCommitDialog api={api} taskId={taskId} changesId={changes.id} disabled={busy} />}
           </div>
         </div>
       )}

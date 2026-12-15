@@ -26,7 +26,7 @@ Electron · React · Pi SDK
 - 🗂 **Workspaces & sessions** — register a folder, open as many sessions on it as you like; every session is its own Pi session and keeps running while you look at another one
 - 🤖 **Bring your own model** — OpenAI Chat Completions, OpenAI Responses and Anthropic Messages, including relays; context window and output budget are inherited from Pi's model catalog, and relays that only accept the Codex CLI get a matching `User-Agent`
 - 🛡 **Approve before anything is written** — `write` / `edit` / `delete` / `move` show the exact patch first; nothing touches disk until you allow it
-- 🧾 **Per-turn changes** — a diff per file with syntax highlighting, then one click to commit to Git with a generated message and a rollback path
+- 🧾 **Per-turn changes** — every turn's files as a list or a directory tree, with row-level `+N −M`, and any file's diff one click away in a large dialog
 - 📊 **What a turn cost** — each turn's provider usage (requests, input, cache read/write, output, and spend when the model catalog has a price) is summed onto its last reply; hover it for the breakdown
 - 💻 **Terminals, as many as you need** — every tab is its own PTY in the session's workspace (`⇧⌘T`), so colours, `vim` and interactive prompts work; drag tabs to reorder, middle-click to close, and ⌘L hides the panel without killing a shell. Not sandboxed: that is you typing, not the agent
 - 🗂 **One panel, tabs** — changes and terminals share a tab bar, and each view carries its own toolbar underneath instead of crowding the tabs
@@ -89,7 +89,6 @@ src/
 │  ├─ file-tools.ts      # workspace-scoped read/write/edit/move/delete
 │  ├─ command-tools.ts   # Seatbelt sandbox for bash and git
 │  ├─ turn-changes.ts    # per-turn diff collection
-│  ├─ turn-git.ts        # commit, verification, rollback
 │  ├─ agent-prompt.ts    # AGENTS.md read/write
 │  ├─ mcp.ts             # mcp.json: parse, paste-merge, per-session config
 │  ├─ shell-path.ts      # login-shell PATH, so a packaged app can spawn CLIs
@@ -105,7 +104,7 @@ src/
 ## Notes
 
 - The shell sandbox is macOS-only; on other platforms the `bash` and `git` tools are not registered.
-- The sandbox is read-only for the project, so `git commit` from the agent fails by design — commits go through the changes panel.
+- The sandbox is read-only for the project, so `git commit` from the agent fails by design — commit in your editor or terminal.
 - `~/.agents/skills` is the only skill source; workspace `.pi/skills` and packages are not scanned.
 - `mcp.json` is the only MCP config — a project's `.pi/mcp.json` is never read, and pasting never replaces a name that already exists.
 - PATH is read once from a login shell, so commands installed with nvm, fnm or Homebrew resolve even when the app is launched from Finder.

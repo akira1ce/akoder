@@ -58,13 +58,6 @@ export type TurnChanges = Extract<Activity, { role: "changes" }>
 
 export type Theme = "light" | "dark" | "system"
 
-export interface TurnCommitPreview {
-  branch: string
-  files: string[]
-  revision: string
-  commit?: string
-}
-
 export interface Approval {
   id: string
   path: string
@@ -177,9 +170,6 @@ export interface WorkbenchApi {
   getTask(taskId: string): Promise<TaskView>
   getTaskHistory(taskId: string, before: string): Promise<HistoryPage>
   getChangeDiff(taskId: string, changesId: string, fileId: string): Promise<string>
-  previewTurnCommit(taskId: string, changesId: string): Promise<TurnCommitPreview>
-  generateTurnCommitMessage(taskId: string, changesId: string, revision: string): Promise<string>
-  commitTurn(taskId: string, changesId: string, revision: string, message: string): Promise<string>
   searchTaskFiles(taskId: string, query: string): Promise<string[]>
   saveTaskAttachment(taskId: string, name: string, data: ArrayBuffer): Promise<string>
   setTaskModel(taskId: string, model: ModelRef): Promise<TaskUpdate>

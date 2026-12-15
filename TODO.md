@@ -127,7 +127,7 @@
   - 取舍：agent 能读工作区外的普通文件（凭据目录除外）。原来的隔离更严但会崩，且要跟着 macOS 版本追平台面。
   - 待办：`(allow process-exec)` 现在不限制可执行文件（Codex 同款），后续可收窄；`sysctl-read` 仍是全开。
 - **命令走了真实的 Git 二进制（2026-12-12）**：`/usr/bin/git` 是 Xcode 桩，会先起 `xcrun` 并往 stderr 打 DVT/xcodebuild 噪音。现在 `src/main/git-binary.ts` 统一解析出 CLT/Homebrew 的 git，命令 PATH 和提交流程都用它。
-- **只读被拒时给出可执行的下一步**：沙箱拒绝后会追加提示（写文件用 write/edit/delete/move，提交让用户在「变更」面板操作），并写进 bash 工具的描述与 prompt guidelines，避免模型反复尝试 `git commit`。
+- **只读被拒时给出可执行的下一步**：沙箱拒绝后会追加提示（写文件用 write/edit/delete/move，提交让用户在编辑器或终端里做），并写进 bash 工具的描述与 prompt guidelines，避免模型反复尝试 `git commit`。
 - **目标**：Linux（至少）能用 bash/git 工具；Windows 给出明确降级提示而不是静默缺失。
 - **现状**：`src/main/command-tools.ts` 在非 macOS 直接 `return []`，等于 Linux/Windows 上 agent 没有命令能力，UI 无任何提示。
 - **改动点**：抽一层 `createSandbox(platform)`；Linux 走 `bwrap`（bubblewrap）实现同样的「只读工作区 + 可写 TMPDIR + 禁网」策略，存在性探测 + 缺失时降级；Windows 先降级为「只读工具集 + 明示」；`src/renderer/workbench/constant.ts` / 顶栏加能力提示。

@@ -452,22 +452,6 @@ test("a turn saves the net diff from multiple approved writes in its conversatio
     const reopened = await open()
     assert.deepEqual(reopened.get(task.id).history.entries.at(-1), summary)
     assert.equal(applyPatch("original\n", reopened.getChangeDiff(task.id, summary.id, summary.files[0].id)), "final\n")
-    const preview = await reopened.previewTurnCommit(task.id, summary.id)
-    faux.setResponses([
-      (context) => {
-        const input = JSON.stringify(context)
-        assert.match(input, /fix\(scope\): summary/)
-        assert.match(input, /\+final/)
-        assert.doesNotMatch(input, /Update the file twice/)
-        return fauxAssistantMessage("fix(example): update the text")
-      },
-      fauxAssistantMessage("feat(example): unsupported format"),
-    ])
-    assert.equal(await reopened.generateTurnCommitMessage(task.id, summary.id, preview.revision), "fix(example): update the text")
-    await assert.rejects(reopened.generateTurnCommitMessage(task.id, summary.id, preview.revision), /格式/)
-
-    const commit = await reopened.commitTurn(task.id, summary.id, preview.revision, "fix(example): update the text")
-    assert.equal(commit, git("rev-parse", "HEAD").toString().trim())
     await reopened.close()
   } finally {
     await tasks.close()

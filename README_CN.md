@@ -26,7 +26,7 @@ Electron · React · Pi SDK
 - 🗂 **工作区与会话** —— 登记一个目录，可以在上面开任意多个会话；每个会话是独立的 Pi 会话，切去看别的会话时它继续跑
 - 🤖 **接入自己的模型** —— 支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages，以及各类中转；上下文窗口和输出预算从 Pi 内置模型目录继承，只认 Codex CLI 的中转可以切换成对应的 `User-Agent`
 - 🛡 **写入前先审批** —— `write` / `edit` / `delete` / `move` 会先给出真实补丁，允许后才落盘
-- 🧾 **每轮变更** —— 逐文件 diff（带语法高亮），一键提交到 Git，提交信息可生成、失败可回滚
+- 🧾 **每轮变更** —— 每轮改动以列表或目录树呈现，行上有 `+N −M`，点开任意文件在大弹窗里看完整 diff
 - 📊 **每轮花了多少** —— 一轮里所有模型请求的用量（请求次数、输入、缓存读写、输出，模型目录有价格时还有金额）汇总在最后一条回复上，悬停看明细
 - 💻 **终端想开几个开几个** —— 每个 tab 都是会话工作区里独立的 PTY（`⇧⌘T`），颜色、`vim`、交互式提示都正常；tab 可拖动排序、中键关闭，⌘L 收起面板也不会杀掉 shell。不套沙箱：那是你在打字，不是 agent
 - 🗂 **一块面板，多个 tab** —— 变更和终端共用一条 tab 条，各自的功能条放在面板内部，不会挤占 tab
@@ -87,7 +87,6 @@ src/
 │  ├─ file-tools.ts      # 工作区内的读写/编辑/移动/删除
 │  ├─ command-tools.ts   # bash 与 git 的 Seatbelt 沙箱
 │  ├─ turn-changes.ts    # 每轮差异收集
-│  ├─ turn-git.ts        # 提交、校验、回滚
 │  ├─ agent-prompt.ts    # AGENTS.md 读写
 │  └─ vibe-island.ts     # 刘海桥接
 ├─ preload/index.ts      # WorkbenchApi 桥
@@ -101,7 +100,7 @@ src/
 ## 说明
 
 - 命令沙箱只在 macOS 上有，其它平台不会注册 `bash` 和 `git` 工具。
-- 沙箱对项目是只读的，所以 agent 执行 `git commit` 会失败 —— 这是有意的，提交走变更面板。
+- 沙箱对项目是只读的，所以 agent 执行 `git commit` 会失败 —— 这是有意的，提交请在编辑器或终端里做。
 - 只加载 `~/.agents/skills` 一处技能，工作区的 `.pi/skills` 和 packages 都不扫描。
 - MCP 只有 `mcp.json` 一处配置，不读项目里的 `.pi/mcp.json`；粘贴合并不覆盖同名服务器。
 - PATH 启动时从登录 shell 取一次，nvm、fnm、Homebrew 装的命令在打包版里也能被 MCP 服务器找到。

@@ -70,7 +70,7 @@ function explainReadOnlyDenial<T extends { content: readonly unknown[]; isError?
     .map((block) => (block as { type?: string; text?: string }).type === "text" ? (block as { text?: string }).text ?? "" : "")
     .join("\n")
   if (!/Operation not permitted/.test(text)) return result
-  const hint = "\n\n[工作区对命令是只读的：写文件请用 write/edit/delete/move 工具，提交改动请让用户在「变更」面板里操作。]"
+  const hint = "\n\n[工作区对命令是只读的：写文件请用 write/edit/delete/move 工具，提交请让用户自己在编辑器或终端里做。]"
   return {
     ...result,
     content: [...result.content, { type: "text", text: hint }],
@@ -189,10 +189,10 @@ export function createCommandTools(workspace: string): ToolDefinition[] {
   return [
     defineTool({
       ...shell,
-      description: `Run a command for up to ${maxTimeout} seconds with read-only access to the project, no network, and a writable temporary directory in TMPDIR. Configure generated output to use TMPDIR. The workspace is read-only here, so commands cannot change files or the Git repository: use write/edit/delete/move to change files, and let the user commit from the Changes panel.`,
+      description: `Run a command for up to ${maxTimeout} seconds with read-only access to the project, no network, and a writable temporary directory in TMPDIR. Configure generated output to use TMPDIR. The workspace is read-only here, so commands cannot change files or the Git repository: use write/edit/delete/move to change files, and leave committing to the user.`,
       promptGuidelines: [
         "Use bash to run checks, tests, or builds in the read-only workspace. Write generated output to TMPDIR.",
-        "Do not run Git commands that modify the repository (add, commit, checkout, reset, stash, branch): the workspace is read-only. Tell the user to commit from the Changes panel instead.",
+        "Do not run Git commands that modify the repository (add, commit, checkout, reset, stash, branch): the workspace is read-only. Tell the user to commit themselves, in their editor or terminal.",
       ],
       async execute(id, args, signal, onUpdate, context) {
         const result = await shell.execute(id, args, signal, onUpdate, context)

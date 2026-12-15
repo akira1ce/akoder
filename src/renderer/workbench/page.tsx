@@ -445,7 +445,6 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
                   taskId={taskId}
                   changes={openDiff?.historical ?? latest}
                   latest={!openDiff?.historical}
-                  busy={busy}
                   loading={!history && !openDiff?.historical}
                 />
               ) : activeEntry ? null : (
