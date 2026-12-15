@@ -1,27 +1,9 @@
-import * as Collapsible from "@animate-ui/react/primitives/radix-ui/collapsible"
-import { ChevronRight, FileDiff, ListChevronsUpDown, X } from "lucide-react"
-import { memo, useEffect, useRef, useState, type ReactNode } from "react"
+import { FileDiff } from "lucide-react"
+import { useRef, useState } from "react"
 import type { ChangedFile, TurnChanges, WorkbenchApi } from "../../../shared/workbench.ts"
 import { Button } from "../../components/button.tsx"
-import { errorText } from "../../error-text.ts"
-import { PatchView } from "./patch-view.tsx"
+import { DiffDialog, FileDiffList, LineCounts } from "./file-diff.tsx"
 import { TurnCommitDialog } from "./turn-commit-dialog.tsx"
-
-const changeLabel = {
-  added: "新增",
-  modified: "修改",
-  deleted: "删除",
-  renamed: "重命名",
-} satisfies Record<ChangedFile["kind"], string>
-
-function LineCounts({ additions, deletions }: Pick<ChangedFile, "additions" | "deletions">) {
-  return (
-    <span className="flex shrink-0 items-center gap-2 font-mono text-xs">
-      <span className="text-positive">+{additions}</span>
-      <span className="text-danger">−{deletions}</span>
-    </span>
-  )
-}
 
 function TurnLineCounts({ files }: { files: readonly ChangedFile[] }) {
   return <LineCounts additions={files.reduce((sum, file) => sum + file.additions, 0)}
@@ -73,23 +55,6 @@ export function DiffDivider({ size, setSize }: { size: number; setSize(size: num
   )
 }
 
-function fileName(file: ChangedFile) {
-  return file.fromPath === undefined ? file.path : `${file.fromPath} → ${file.path}`
-}
-
-type FilePatchData = { text: string } | { error: string }
-
-const FilePatch = memo(function FilePatch({ patch, path, enabled }: {
-  patch: FilePatchData | undefined; path: string; enabled?: boolean
-}) {
-  if (!patch) return <p role="status" className="p-3 text-sm text-muted">正在读取变更…</p>
-  if ("error" in patch) return <p role="alert" className="p-3 text-sm text-danger">{patch.error}</p>
-  if (!patch.text.split(/\r?\n/).slice(2).some((line) => line.startsWith("@@"))) {
-    return <p className="p-3 text-sm text-muted">无文本差异</p>
-  }
-  return <PatchView patch={patch.text} path={path} enabled={enabled} className="min-h-0 flex-1" />
-})
-
 interface PanelContentProps {
   api: WorkbenchApi
   taskId: string
@@ -100,55 +65,8 @@ interface PanelContentProps {
 }
 
 function PanelContent({ api, taskId, changes, latest, busy, loading }: PanelContentProps) {
-  const [openFiles, setOpenFiles] = useState(() => new Set<string>())
-  const [selected, setSelected] = useState(changes?.files[0]?.id)
-  const [patches, setPatches] = useState<ReadonlyMap<string, FilePatchData>>(() => new Map())
+  const [opened, setOpened] = useState<number | null>(null)
   const files = changes?.files ?? []
-
-  useEffect(() => {
-    if (!changes) return
-    let active = true
-    setPatches(new Map())
-    for (const file of changes.files) {
-      api.getChangeDiff(taskId, changes.id, file.id).then(
-        (text) => {
-          if (!active) return
-          setPatches((current) => {
-            if (current.has(file.id)) return current
-            const next = new Map(current)
-            next.set(file.id, { text })
-            return next
-          })
-        },
-        (cause) => {
-          if (!active) return
-          setPatches((current) => {
-            if (current.has(file.id)) return current
-            const next = new Map(current)
-            next.set(file.id, { error: errorText(cause, "无法读取变更。") })
-            return next
-          })
-        },
-      )
-    }
-    return () => { active = false }
-  }, [api, taskId, changes?.id])
-  const singleFileView = new Set(files.map((file) => file.path)).size > 20
-  const selectedFile = files.find((file) => file.id === selected)
-  const allOpen = files.length > 0 && files.every((file) => openFiles.has(file.id))
-
-  function toggleAll() {
-    setOpenFiles(allOpen ? new Set() : new Set(files.map((file) => file.id)))
-  }
-
-  function toggleFile(id: string, open: boolean) {
-    setOpenFiles((current) => {
-      const next = new Set(current)
-      if (open) next.add(id)
-      else next.delete(id)
-      return next
-    })
-  }
 
   return (
     <>
@@ -158,63 +76,24 @@ function PanelContent({ api, taskId, changes, latest, busy, loading }: PanelCont
         <div className="flex shrink-0 items-center gap-x-3 border-b border-line px-3 py-1.5">
           <TurnLineCounts files={files} />
           <div className="ml-auto flex shrink-0 items-center gap-1">
-            {!singleFileView && (
-              <Button variant="ghost" size="sm" icon={<ListChevronsUpDown />} title={allOpen ? "收起全部" : "展开全部"}
-                aria-label={allOpen ? "收起全部" : "展开全部"} onClick={toggleAll} />
-            )}
             {latest && changes && <TurnCommitDialog api={api} taskId={taskId} changesId={changes.id} disabled={busy} />}
           </div>
         </div>
       )}
       {!changes ? (
         <p role="status" className="px-4 py-6 text-sm text-muted">{loading ? "正在读取变更…" : "本轮无文件变更"}</p>
-      ) : singleFileView ? (
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(7rem,35%)_minmax(0,1fr)]">
-          <ul aria-label="变更文件" className="min-h-0 space-y-0.5 overflow-y-auto border-r border-line bg-sidebar p-1.5">
-            {files.map((file) => (
-              <li key={file.id}>
-                <Button variant="ghost" size="sm" aria-pressed={file.id === selected} title={fileName(file)}
-                  className="w-full justify-start text-left font-normal aria-pressed:bg-accent-soft"
-                  onClick={() => setSelected(file.id)}>
-                  <code className="min-w-0 flex-1 truncate text-xs">{file.path}</code>
-                  <LineCounts additions={file.additions} deletions={file.deletions} />
-                </Button>
-              </li>
-            ))}
-          </ul>
-          {selectedFile && (
-            <section aria-label={fileName(selectedFile)} className="flex min-h-0 min-w-0 flex-col">
-              <div className="flex shrink-0 items-start gap-2 border-b border-line px-3 py-2 text-xs">
-                <span className="shrink-0 text-muted">{changeLabel[selectedFile.kind]}</span>
-                <code className="wrap-anywhere">{fileName(selectedFile)}</code>
-              </div>
-              <FilePatch key={selectedFile.id} patch={patches.get(selectedFile.id)} path={selectedFile.path} />
-            </section>
-          )}
-        </div>
       ) : (
-        <div aria-label="变更文件" className="min-h-0 flex-1 space-y-1.5 overflow-auto overscroll-contain p-2">
-          {files.map((file) => (
-            <Collapsible.Root key={file.id} open={openFiles.has(file.id)} onOpenChange={(open) => toggleFile(file.id, open)}
-              className="overflow-hidden rounded-lg border border-line">
-              <Button asChild variant="ghost" size="sm"
-                icon={<ChevronRight className="size-3.5 text-muted group-data-[state=open]:rotate-90 motion-safe:transition-transform" />}
-                className="group w-full justify-start rounded-none text-left font-normal focus-visible:-outline-offset-2">
-                <Collapsible.Trigger title={fileName(file)}>
-                  <span className="shrink-0 text-xs text-muted">{changeLabel[file.kind]}</span>
-                  <code className="min-w-0 flex-1 truncate text-xs">{fileName(file)}</code>
-                  <LineCounts additions={file.additions} deletions={file.deletions} />
-                </Collapsible.Trigger>
-              </Button>
-              <Collapsible.Content forceMount className="overflow-hidden">
-                <div className="border-t border-line bg-surface">
-                  <FilePatch patch={patches.get(file.id)} path={file.path} enabled={openFiles.has(file.id)} />
-                </div>
-              </Collapsible.Content>
-            </Collapsible.Root>
-          ))}
-        </div>
+        <FileDiffList files={files} onOpen={setOpened} />
       )}
+      <DiffDialog
+        api={api}
+        taskId={taskId}
+        changesId={changes?.id ?? ""}
+        files={files}
+        index={opened}
+        onIndex={setOpened}
+        onClose={() => setOpened(null)}
+      />
     </>
   )
 }
