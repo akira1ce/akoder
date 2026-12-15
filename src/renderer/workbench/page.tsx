@@ -1,4 +1,4 @@
-import { FolderPlus, PanelLeftOpen, PanelRight, Plus } from "lucide-react"
+import { ArrowDown, FolderPlus, PanelLeftOpen, PanelRight, Plus } from "lucide-react"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import type { TurnChanges, WorkbenchApi } from "../../shared/workbench.ts"
@@ -77,7 +77,10 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   const diffButton = useRef<HTMLButtonElement>(null)
   const sidebar = useRef<WorkspaceSidebarHandle>(null)
   const viewport = useRef<HTMLElement>(null)
-  const following = useRef(true)
+  const sentinel = useRef<HTMLDivElement>(null)
+  /** The end of the conversation is on screen, so new content may scroll itself in. */
+  const atBottom = useRef(true)
+  const [showJump, setShowJump] = useState(false)
   const selection = useWorkbench((state) => state.selection)
   const taskId = selection?.kind === "session" ? selection.id : null
   const panel = (taskId ? panels[taskId] : undefined) ?? emptyPanel
@@ -170,8 +173,31 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
 
   const scrollToLatest = useCallback(() => {
     const element = viewport.current
-    if (following.current && element) element.scrollTop = element.scrollHeight
+    if (atBottom.current && element) element.scrollTop = element.scrollHeight
   }, [])
+
+  const jumpToBottom = useCallback(() => {
+    const element = viewport.current
+    if (!element) return
+    atBottom.current = true
+    element.scrollTop = element.scrollHeight
+  }, [])
+
+  // The sentinel decides both: visible means "following", hidden means "the reader owns the scroll".
+  useEffect(() => {
+    const root = viewport.current
+    const target = sentinel.current
+    if (!root || !target || typeof IntersectionObserver === "undefined") return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        atBottom.current = entry.isIntersecting
+        setShowJump(!entry.isIntersecting)
+      },
+      { root },
+    )
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [taskId])
 
   useEffect(() => {
     remember(sidebarWidthKey, String(sidebarWidth))
@@ -214,7 +240,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   }, [navigate, panelOpen, pending, taskId, activeTab, workspacePath])
 
   useLayoutEffect(() => {
-    following.current = true
+    atBottom.current = true
     if (taskId) scrollToLatest()
   }, [taskId, scrollToLatest])
 
@@ -366,10 +392,6 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
         <main
           ref={viewport}
           className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
-          onScroll={({ currentTarget }) => {
-            const { scrollHeight, scrollTop, clientHeight } = currentTarget
-            following.current = scrollHeight - scrollTop - clientHeight < 72
-          }}
         >
           <div className="flex min-h-full flex-col">
             <WorkbenchHeader task={task} leading={sidebarOpen ? undefined : (
@@ -414,7 +436,23 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
                 </div>
               </div>
             )}
-            <Composer api={api} taskId={taskId} />
+            <div ref={sentinel} aria-hidden className="h-1 shrink-0" />
+            <Composer
+              api={api}
+              taskId={taskId}
+              above={showJump && (
+                <Button
+                  variant="outline"
+                  type="primary"
+                  size="sm"
+                  icon={<ArrowDown />}
+                  aria-label="滚动到底部"
+                  title="滚动到底部"
+                  className="rounded-full shadow-lg"
+                  onClick={jumpToBottom}
+                />
+              )}
+            />
           </div>
         </main>
         {taskId && (

@@ -1,5 +1,5 @@
 import { ArrowUp, CornerDownLeft, Square, Trash2 } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { useShallow } from "zustand/react/shallow"
 import type { ModelRef } from "../../../shared/providers.ts"
@@ -17,9 +17,11 @@ import { ModelPicker } from "./model-picker.tsx"
 interface ComposerProps {
   api: WorkbenchApi
   taskId: string | null
+  /** Docked above the input inside the sticky footer, so it can never cover the input. */
+  above?: ReactNode
 }
 
-export function Composer({ api, taskId }: ComposerProps) {
+export function Composer({ api, taskId, above }: ComposerProps) {
   const status = useWorkbench((state) => taskId ? state.views[taskId]?.status : undefined)
   const model = useWorkbench((state) => taskId ? state.views[taskId]?.model ?? null : null)
   const context = useWorkbench(useShallow((state) => taskId ? state.views[taskId]?.context ?? null : null))
@@ -112,7 +114,8 @@ export function Composer({ api, taskId }: ComposerProps) {
   }
 
   return (
-    <footer className="sticky bottom-0 z-10 shrink-0 bg-canvas px-4 pb-4 sm:px-6 sm:pb-5">
+    <footer className="sticky bottom-0 z-10 shrink-0 px-4 pb-4 sm:px-6 sm:pb-5">
+      {above && <div className="flex justify-center pb-2">{above}</div>}
       {active && queuedItems.length > 0 && (
         <div className="content-width relative z-0 mx-auto -mb-2 max-w-[740px] rounded-t-2xl border border-b-0 border-line bg-surface px-3 pt-2 pb-3.5">
           <ul aria-label="排队中的指令" className="space-y-px">

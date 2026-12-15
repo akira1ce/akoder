@@ -350,12 +350,14 @@ function handleOpenUrl(value: string) {
 
 /**
  * The default menu carries the standard clipboard accelerators; without it ⌘C/⌘V can be dead in
- * some inputs. No app-specific items: the renderer owns its own shortcuts.
+ * some inputs. No app-specific shortcuts here: the renderer owns its own.
  */
 function installMenu() {
   const template: MenuItemConstructorOptions[] = [
     ...(process.platform === "darwin" ? [{ role: "appMenu" } as MenuItemConstructorOptions] : []),
     { role: "editMenu" },
+    // A packed build has no terminal, so reload and devtools only help while developing.
+    ...(app.isPackaged ? [] : [{ label: "开发", submenu: [{ role: "reload" }, { role: "toggleDevTools" }] }] as MenuItemConstructorOptions[]),
     { role: "windowMenu" },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
