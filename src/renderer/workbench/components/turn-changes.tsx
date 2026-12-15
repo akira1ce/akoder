@@ -1,8 +1,8 @@
-import { FileDiff } from "lucide-react"
+import { FileDiff, List, ListTree } from "lucide-react"
 import { useRef, useState } from "react"
 import type { ChangedFile, TurnChanges, WorkbenchApi } from "../../../shared/workbench.ts"
 import { Button } from "../../components/button.tsx"
-import { DiffDialog, FileDiffList, LineCounts } from "./file-diff.tsx"
+import { DiffDialog, FileDiffList, FileDiffTree, LineCounts } from "./file-diff.tsx"
 import { TurnCommitDialog } from "./turn-commit-dialog.tsx"
 
 function TurnLineCounts({ files }: { files: readonly ChangedFile[] }) {
@@ -64,9 +64,34 @@ interface PanelContentProps {
   loading: boolean
 }
 
+const viewKey = "akoder:changes-view"
+
+/** The list is the default; a tree is what people switch to on a wide batch, and the choice sticks. */
+function rememberedView(): "list" | "tree" {
+  try {
+    return localStorage.getItem(viewKey) === "tree" ? "tree" : "list"
+  } catch {
+    return "list"
+  }
+}
+
 function PanelContent({ api, taskId, changes, latest, busy, loading }: PanelContentProps) {
   const [opened, setOpened] = useState<number | null>(null)
+  const [view, setView] = useState<"list" | "tree">(rememberedView)
   const files = changes?.files ?? []
+
+  function switchView(next: "list" | "tree") {
+    setView(next)
+    try {
+      localStorage.setItem(viewKey, next)
+    } catch {
+      // A blocked storage only forgets the choice.
+    }
+  }
+
+  function open(file: ChangedFile) {
+    setOpened(files.findIndex((item) => item.id === file.id))
+  }
 
   return (
     <>
@@ -75,15 +100,20 @@ function PanelContent({ api, taskId, changes, latest, busy, loading }: PanelCont
       {files.length > 0 && (
         <div className="flex shrink-0 items-center gap-x-3 border-b border-line px-3 py-1.5">
           <TurnLineCounts files={files} />
-          <div className="ml-auto flex shrink-0 items-center gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            <Button variant="ghost" size="sm" icon={view === "list" ? <ListTree /> : <List />}
+              title={view === "list" ? "按目录树显示" : "按列表显示"} aria-label={view === "list" ? "按目录树显示" : "按列表显示"}
+              onClick={() => switchView(view === "list" ? "tree" : "list")} />
             {latest && changes && <TurnCommitDialog api={api} taskId={taskId} changesId={changes.id} disabled={busy} />}
           </div>
         </div>
       )}
       {!changes ? (
         <p role="status" className="px-4 py-6 text-sm text-muted">{loading ? "正在读取变更…" : "本轮无文件变更"}</p>
+      ) : view === "tree" ? (
+        <FileDiffTree files={files} onOpen={open} />
       ) : (
-        <FileDiffList files={files} onOpen={setOpened} />
+        <FileDiffList files={files} onOpen={open} />
       )}
       <DiffDialog
         api={api}

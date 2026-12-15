@@ -1,18 +1,19 @@
 import * as Dialog from "@animate-ui/react/primitives/radix-ui/dialog"
 import { ChevronLeft, ChevronRight, X } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { ChangedFile, WorkbenchApi } from "../../../shared/workbench.ts"
 import { Button } from "../../components/button.tsx"
 import { errorText } from "../../error-text.ts"
+import { treeRows } from "../tree-rows.ts"
 import { PatchView } from "./patch-view.tsx"
 
-/** Shared by the list, the dialog header and the commit summary. */
-export const changeLabel = {
-  added: "新增",
-  modified: "修改",
-  deleted: "删除",
-  renamed: "重命名",
-} satisfies Record<ChangedFile["kind"], string>
+/** One letter per kind, the way `git status` reads; the Chinese label lives in the tooltip. */
+export const changeStatus = {
+  added: { letter: "A", label: "新增", tone: "text-positive" },
+  modified: { letter: "M", label: "修改", tone: "text-info" },
+  deleted: { letter: "D", label: "删除", tone: "text-danger" },
+  renamed: { letter: "R", label: "重命名", tone: "text-warning" },
+} satisfies Record<ChangedFile["kind"], { letter: string; label: string; tone: string }>
 
 export function fileName(file: ChangedFile) {
   return file.fromPath === undefined ? file.path : `${file.fromPath} → ${file.path}`
@@ -31,21 +32,81 @@ export function LineCounts({ additions, deletions }: Pick<ChangedFile, "addition
  * A batch of changed files. Diffs open in a dialog rather than inline, so the list stays a list —
  * which is where a tree will go later without touching any caller.
  */
-export function FileDiffList({ files, onOpen }: { files: readonly ChangedFile[]; onOpen(index: number): void }) {
+export function FileDiffList({ files, onOpen }: { files: readonly ChangedFile[]; onOpen(file: ChangedFile): void }) {
   return (
     <ul aria-label="变更文件" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-1.5">
-      {files.map((file, index) => (
+      {files.map((file) => (
         <li key={file.id}>
           <button
             type="button"
-            onClick={() => onOpen(index)}
-            title={fileName(file)}
+            onClick={() => onOpen(file)}
+            title={`${changeStatus[file.kind].label} · ${fileName(file)}`}
             className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-left text-[13px] hover:bg-surface focus-visible:-outline-offset-2"
           >
-            <span className="w-8 shrink-0 text-xs text-muted">{changeLabel[file.kind]}</span>
+            <span aria-hidden="true" className={`w-3 shrink-0 font-mono text-xs font-medium ${changeStatus[file.kind].tone}`}>
+              {changeStatus[file.kind].letter}
+            </span>
             <code className="min-w-0 flex-1 truncate text-xs">{fileName(file)}</code>
             <LineCounts additions={file.additions} deletions={file.deletions} />
           </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The same batch, grouped by directory. Directories start open; collapsing is remembered while mounted. */
+export function FileDiffTree({ files, onOpen }: { files: readonly ChangedFile[]; onOpen(file: ChangedFile): void }) {
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  const rows = useMemo(
+    () => treeRows(files, (file) => file.path, (path) => !collapsed.has(path)),
+    [files, collapsed],
+  )
+
+  function toggle(path: string) {
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (!next.delete(path)) next.add(path)
+      return next
+    })
+  }
+
+  return (
+    <ul aria-label="变更文件" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-1.5">
+      {rows.map((row) => (
+        <li key={row.path}>
+          {row.kind === "dir" ? (
+            <button
+              type="button"
+              onClick={() => toggle(row.path)}
+              aria-expanded={!collapsed.has(row.path)}
+              title={row.path}
+              style={{ paddingLeft: row.depth * 12 + 8 }}
+              className="flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-lg pr-2 text-left text-[13px] hover:bg-surface focus-visible:-outline-offset-2"
+            >
+              <ChevronRight
+                size={14}
+                aria-hidden="true"
+                className={`shrink-0 text-muted motion-safe:transition-transform ${collapsed.has(row.path) ? "" : "rotate-90"}`}
+              />
+              <code className="min-w-0 flex-1 truncate text-xs">{row.name}</code>
+              <span className="shrink-0 font-mono text-[11px] text-muted">{row.files}</span>
+            </button>
+          ) : row.item && (
+            <button
+              type="button"
+              onClick={() => row.item && onOpen(row.item)}
+              title={`${changeStatus[row.item.kind].label} · ${fileName(row.item)}`}
+              style={{ paddingLeft: row.depth * 12 + 24 }}
+              className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-lg py-1 pr-2 text-left text-[13px] hover:bg-surface focus-visible:-outline-offset-2"
+            >
+              <span aria-hidden="true" className={`w-3 shrink-0 font-mono text-xs font-medium ${changeStatus[row.item.kind].tone}`}>
+                {changeStatus[row.item.kind].letter}
+              </span>
+              <code className="min-w-0 flex-1 truncate text-xs">{row.item.path.split("/").pop()}</code>
+              <LineCounts additions={row.item.additions} deletions={row.item.deletions} />
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -94,7 +155,9 @@ export function DiffDialog({ api, taskId, changesId, files, index, onIndex, onCl
             <Dialog.Description className="sr-only">本轮变更中该文件的逐行差异。</Dialog.Description>
             {file && (
               <>
-                <span className="shrink-0 text-xs text-muted">{changeLabel[file.kind]}</span>
+                <span className={`shrink-0 font-mono text-xs font-medium ${changeStatus[file.kind].tone}`} title={changeStatus[file.kind].label}>
+                  {changeStatus[file.kind].letter}
+                </span>
                 <code className="min-w-0 flex-1 truncate text-[13px]">{fileName(file)}</code>
                 <LineCounts additions={file.additions} deletions={file.deletions} />
               </>
