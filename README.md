@@ -39,6 +39,7 @@ Electron · React · Pi SDK
 - 🔌 **MCP tools** — one `mcp.json` for the whole app: paste a server's `mcpServers` snippet and it is merged in, with duplicates refused rather than overwritten; the same page shows what is configured, reveals the file for hand edits, and copies the config. Tools arrive as `mcp__server__tool`, start with the session and stop with it
 - 🎨 **Appearance** — light, dark or system; custom UI and code fonts
 - 💾 **Everything stays local** — settings and encrypted keys in `settings.json`, sessions as JSONL, prompts as plain `AGENTS.md`
+- 📦 **Backup & migration** — one JSON with your providers (keys optional, with a plaintext warning), theme, fonts and profile; import previews what it will replace before you confirm
 
 ## Build & Run
 

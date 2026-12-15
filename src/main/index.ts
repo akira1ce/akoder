@@ -1,9 +1,11 @@
 import { existsSync } from "node:fs"
+import { readFile, mkdir, writeFile } from "node:fs/promises"
 import { userInfo } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, shell, type MenuItemConstructorOptions } from "electron"
-import { readAgentPrompt, saveAgentPrompt } from "./agent-prompt.ts"
+import { readAgentPrompt, agentPromptFile, saveAgentPrompt } from "./agent-prompt.ts"
+import { buildBackup, parseBackup, summarizeBackup, type BackupPayload } from "./backup.ts"
 import { listSkills } from "./skills.ts"
 import { mergeMcp, mcpConfigFile, previewMcp, readMcp } from "./mcp.ts"
 import { hydratePath } from "./shell-path.ts"
@@ -124,10 +126,15 @@ async function start() {
     const name = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>).name : ""
     return typeof name === "string" ? name : ""
   }
+  const themeName = () => {
+    const value = settings.current.theme
+    return value === "light" || value === "dark" || value === "system" ? value : undefined
+  }
   handle("getState", () => ({
     workspaces: tasks.listWorkspaces(), tasks: tasks.list(), providers: providers.list(),
     user: profileName() || userInfo().username,
     appearance: appearance(),
+    theme: themeName() ?? "system",
   }))
   handle("saveProfile", async (value) => {
     if (typeof value !== "string") throw new Error("无效的用户名")
@@ -209,11 +216,75 @@ async function start() {
     return saved
   })
   handle("getAgentPrompt", () => readAgentPrompt(storage, settings))
+  handle("revealAgentPrompt", async () => {
+    const path = agentPromptFile(storage)
+    // The file only exists after the first save; show the folder instead so the path is still findable.
+    if (existsSync(path)) shell.showItemInFolder(path)
+    else {
+      await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+      await shell.openPath(dirname(path))
+    }
+  })
   handle("saveAgentPrompt", async (value) => {
     const saved = await saveAgentPrompt(storage, settings, value as SaveAgentPromptInput)
     // Sessions cache their system prompt, so idle ones are rebuilt on the next message.
     void tasks.reloadIdleSessions()
     return saved
+  })
+
+  /** Picked by `pickBackup`, applied by `applyBackup`: the file itself never crosses the IPC bridge. */
+  let pendingImport: { path: string; payload: BackupPayload } | null = null
+
+  handle("exportBackup", async (includeKeys) => {
+    if (typeof includeKeys !== "boolean") throw new Error("无效的导出选项")
+    const desktop = window
+    if (!desktop) return null
+    const payload = buildBackup({
+      theme: themeName(),
+      appearance: appearance(),
+      profile: profileName(),
+      providers: providers.forBackup(includeKeys),
+    })
+    const name = `akoder-backup-${new Date().toISOString().slice(0, 10)}.json`
+    const selection = await dialog.showSaveDialog(desktop, {
+      title: "导出设置", defaultPath: name, filters: [{ name: "JSON", extensions: ["json"] }],
+    })
+    if (selection.canceled || !selection.filePath) return null
+    // 0600: with keys included this file is a secret.
+    await writeFile(selection.filePath, JSON.stringify(payload, null, 2) + "\n", { mode: 0o600 })
+    return selection.filePath
+  })
+
+  handle("pickBackup", async () => {
+    const desktop = window
+    if (!desktop) return null
+    const selection = await dialog.showOpenDialog(desktop, {
+      title: "选择备份文件", properties: ["openFile"], filters: [{ name: "JSON", extensions: ["json"] }],
+    })
+    const path = selection.filePaths[0]
+    if (selection.canceled || !path) return null
+    pendingImport = { path, payload: parseBackup(await readFile(path, "utf8")) }
+    return summarizeBackup(path, pendingImport.payload)
+  })
+
+  handle("applyBackup", async () => {
+    if (!pendingImport) throw new Error("请先选择备份文件")
+    const { path, payload } = pendingImport
+    pendingImport = null
+    await providers.replace(payload.providers)
+    await settings.update((current) => ({
+      ...current,
+      ...(payload.theme && { theme: payload.theme }),
+      ...(payload.appearance && { appearance: payload.appearance }),
+      ...(payload.profile !== undefined && { profile: { name: payload.profile } }),
+    }))
+    if (payload.theme) {
+      nativeTheme.themeSource = payload.theme
+      window?.setBackgroundColor(background[nativeTheme.shouldUseDarkColors ? "dark" : "light"])
+    }
+    // Sessions cache providers, tools and the system prompt, so idle ones are rebuilt.
+    void tasks.reloadIdleSessions()
+    return summarizeBackup(path, payload)
   })
   handle("saveProvider", (value) => providers.save(value))
   handle("deleteProvider", (id) => providers.delete(text(id)))

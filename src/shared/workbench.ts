@@ -117,6 +117,18 @@ export interface WorkbenchAppearance {
   monoFontFamily: string
 }
 
+/** What an import would replace, shown before anything is written. */
+export interface BackupSummary {
+  path: string
+  /** ISO time the backup was written, when the file says so. */
+  exportedAt: string | null
+  providers: number
+  /** Providers whose backup carries a plaintext key. */
+  keys: number
+  appearance: boolean
+  theme: boolean
+}
+
 /** The agent instructions shown in settings; the body is stored as `AGENTS.md` on disk. */
 export interface AgentPrompt {
   name: string
@@ -160,6 +172,8 @@ export interface WorkbenchApi {
     providers: ProviderView[]
     user: string
     appearance: WorkbenchAppearance
+    /** The saved mode, so an import can repaint the window with it. */
+    theme: Theme
   }>
   addWorkspace(): Promise<Workspace | null>
   createTask(workspace: string): Promise<TaskUpdate>
@@ -198,6 +212,14 @@ export interface WorkbenchApi {
   mergeMcp(text: string): Promise<McpView>
   getAgentPrompt(): Promise<AgentPrompt>
   saveAgentPrompt(prompt: SaveAgentPromptInput): Promise<AgentPrompt>
+  /** Shows `AGENTS.md` in Finder, or its folder while the file does not exist yet. */
+  revealAgentPrompt(): Promise<void>
+  /** Writes providers, theme, fonts and profile to one JSON file; returns its path. */
+  exportBackup(includeKeys: boolean): Promise<string | null>
+  /** Asks for a backup file and summarizes it, without touching any setting yet. */
+  pickBackup(): Promise<BackupSummary | null>
+  /** Applies the file last picked by `pickBackup`, replacing the settings it carries. */
+  applyBackup(): Promise<BackupSummary>
   saveProvider(provider: SaveProviderInput): Promise<ProviderView>
   deleteProvider(providerId: string): Promise<void>
   setTheme(theme: Theme): Promise<void>

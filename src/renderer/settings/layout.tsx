@@ -1,4 +1,4 @@
-import { ArrowLeft, Boxes, Palette, Plug, ScrollText, Server, UserRound } from "lucide-react"
+import { ArrowLeft, Boxes, DatabaseBackup, Palette, Plug, ScrollText, Server, UserRound } from "lucide-react"
 import { Link, NavLink, Outlet } from "react-router"
 import { Button } from "../components/button.tsx"
 import { TitleBar } from "../components/title-bar.tsx"
@@ -67,6 +67,15 @@ export function SettingsLayout() {
               className="mt-1 w-full justify-start text-[13px] font-medium aria-[current=page]:bg-accent-soft focus-visible:-outline-offset-2"
             >
               <NavLink to="/settings/providers">模型供应商</NavLink>
+            </Button>
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              icon={<DatabaseBackup className="text-muted" />}
+              className="mt-1 w-full justify-start text-[13px] font-medium aria-[current=page]:bg-accent-soft focus-visible:-outline-offset-2"
+            >
+              <NavLink to="/settings/backup">备份与迁移</NavLink>
             </Button>
           </nav>
         </div>

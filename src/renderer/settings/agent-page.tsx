@@ -1,3 +1,4 @@
+import { FolderOpen } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { AgentPrompt, WorkbenchApi } from "../../shared/workbench.ts"
 import { Button } from "../components/button.tsx"
@@ -83,7 +84,10 @@ export function AgentSettingsPage({ api }: { api: WorkbenchApi }) {
             />
           </label>
           <div className="flex items-center justify-between gap-3 text-xs text-muted">
-            <code className="min-w-0 truncate" title={saved?.path}>{saved?.path}</code>
+            <Button variant="ghost" size="sm" icon={<FolderOpen />} className="min-w-0 justify-start px-1.5 font-normal"
+              title="在访达中显示 AGENTS.md" onClick={() => { void api.revealAgentPrompt().catch(() => {}) }}>
+              <code className="min-w-0 truncate">{saved?.path ?? "AGENTS.md"}</code>
+            </Button>
             <span className="shrink-0 tabular-nums">{sizeLabel(draft.content)}</span>
           </div>
           {state.kind === "error" && <p role="alert" className="text-sm text-danger wrap-anywhere">{state.message}</p>}

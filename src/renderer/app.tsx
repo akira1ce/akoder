@@ -6,6 +6,7 @@ import { errorText } from "./error-text.ts"
 import { SettingsLayout } from "./settings/layout.tsx"
 import { AgentSettingsPage } from "./settings/agent-page.tsx"
 import { AppearanceSettingsPage } from "./settings/appearance-page.tsx"
+import { BackupSettingsPage } from "./settings/backup-page.tsx"
 import { ProfileSettingsPage } from "./settings/profile-page.tsx"
 import { McpSettingsPage } from "./settings/mcp-page.tsx"
 import { SkillsSettingsPage } from "./settings/skills-page.tsx"
@@ -84,6 +85,7 @@ export function App({ api }: { api?: WorkbenchApi }) {
           <Route path="profile" element={<ProfileSettingsPage api={api} />} />
           <Route path="skills" element={<SkillsSettingsPage api={api} />} />
           <Route path="mcp" element={<McpSettingsPage api={api} />} />
+          <Route path="backup" element={<BackupSettingsPage api={api} />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

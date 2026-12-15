@@ -6,6 +6,7 @@ import {
   clientPresets, codexUserAgent, providerApis, type ModelCompat, type ModelRef, type ProviderClient, type ProviderConfig, type ProviderModel, type ProviderView,
 } from "../shared/providers.ts"
 import type { Settings } from "./settings.ts"
+import type { BackupProvider } from "./backup.ts"
 
 type SecretStorage = {
   isEncryptionAvailable(): boolean
@@ -277,6 +278,47 @@ export class Providers {
 
   list(): ProviderView[] {
     return this.entries.map(view)
+  }
+
+  /** The only place a decrypted key leaves this class, and only when the user asks for it. */
+  forBackup(includeKeys: boolean): BackupProvider[] {
+    return this.entries.map(({ config }) => {
+      const { encryptedApiKey: _encrypted, ...rest } = config
+      const apiKey = includeKeys ? decrypt(config, this.secrets) : null
+      return apiKey ? { ...rest, apiKey } : rest
+    })
+  }
+
+  /** Replaces every provider with a backup's list; keys are re-encrypted for this machine. */
+  async replace(value: unknown): Promise<ProviderView[]> {
+    if (this.saving) throw new Error("正在保存供应商")
+    if (!Array.isArray(value)) throw new Error("无效的供应商列表")
+    const parsed: { config: StoredProvider; key: string | null }[] = []
+    const names = new Set<string>()
+    for (const item of value) {
+      const entry = record(item, "无效的供应商")
+      const id = text(entry.id, "无效的供应商 ID")
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw new Error("无效的供应商 ID")
+      const config: StoredProvider = parseProvider(entry, id)
+      const name = config.name.normalize().toLowerCase()
+      if (names.has(name) || parsed.some((other) => other.config.id === config.id)) {
+        throw new Error(`备份里的供应商重复：${config.name}`)
+      }
+      names.add(name)
+      const key = typeof entry.apiKey === "string" && entry.apiKey ? parseKey(entry.apiKey) : null
+      if (key) config.encryptedApiKey = encrypt(key, config.baseUrl, this.secrets)
+      parsed.push({ config, key })
+    }
+
+    this.saving = true
+    try {
+      const entries = await Promise.all(parsed.map(({ config, key }) => register(config, key)))
+      await this.persist(entries)
+      this.entries = entries
+      return entries.map(view)
+    } finally {
+      this.saving = false
+    }
   }
 
   defaultModel(): ModelRef | null {
