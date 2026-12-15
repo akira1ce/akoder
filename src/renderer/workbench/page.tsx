@@ -156,13 +156,11 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     openTool(next.id)
   }
 
-  /** The header button toggles the panel; opening it keeps the tab that was showing. */
+  /** The header button toggles the panel; opening it keeps the tab that was showing, empty at first. */
   function togglePanel() {
     if (panelOpen) {
       editPanel((panel) => ({ ...panel, open: false }))
       diffButton.current?.focus()
-    } else if (!activeTab) {
-      openTool("changes")
     } else {
       editPanel((panel) => ({ ...panel, open: true }))
     }
