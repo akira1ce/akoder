@@ -429,14 +429,23 @@ export class Tasks {
       // Work on a separate manager: createBranchedSession changes the manager's active session file.
       const forkHistory = SessionManager.open(sessionFile, sessionDirectory)
       let leafId = entryId
-      let lastAssistantId = entryId
-      let turnChangesId: string | undefined
       for (const entry of branch.slice(selected + 1)) {
         if (entry.type === "message" && entry.message.role === "user") break
-        if (entry.type === "message" && entry.message.role === "assistant") lastAssistantId = entry.id
-        if (entry.type === "custom" && entry.customType === turnChangesType) turnChangesId = entry.id
+        if (entry.type === "message" && (entry.message.role === "assistant" || entry.message.role === "toolResult")) leafId = entry.id
+        if (entry.type === "custom" && entry.customType === turnChangesType) leafId = entry.id
       }
-      if (lastAssistantId === entryId && turnChangesId) leafId = turnChangesId
+      const pendingToolCalls = new Set<string>()
+      for (const entry of source.history.getBranch(leafId)) {
+        if (entry.type !== "message") continue
+        if (entry.message.role === "assistant") {
+          for (const block of entry.message.content) {
+            if (block.type === "toolCall") pendingToolCalls.add(block.id)
+          }
+        } else if (entry.message.role === "toolResult") {
+          pendingToolCalls.delete(entry.message.toolCallId)
+        }
+      }
+      if (pendingToolCalls.size) throw new Error("本轮工具调用尚未完成，无法创建分支")
       forkHistory.createBranchedSession(leafId)
       return this.update(this.add(forkId, source.workspace, createdAt, source.model, title))
     } catch (error) {

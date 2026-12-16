@@ -7,6 +7,7 @@ import { test } from "node:test"
 import {
   fauxAssistantMessage,
   fauxProvider,
+  fauxText,
   fauxToolCall,
   InMemoryCredentialStore,
   InMemoryModelsStore,
@@ -139,6 +140,52 @@ test("charges each turn's provider usage to its last reply", async () => {
     // The previous turn's spend must not carry over.
     assert.equal(again.usage?.requests, 1)
   } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("forking from an intermediate assistant reply keeps the whole turn and leaves the source intact", async () => {
+  const { root, faux, tasks, until, createTask } = await fixture()
+  try {
+    faux.setResponses([
+      fauxAssistantMessage([fauxText("Checking"), fauxToolCall("ls", { path: "." })], { stopReason: "toolUse" }),
+      fauxAssistantMessage("Done"),
+    ])
+    const task = await createTask()
+    const finished = until((view) => view.id === task.id && view.status === "idle")
+    tasks.start(task.id, "Inspect")
+    const completed = await finished
+    const source = tasks.get(task.id)
+    const progress = completed.entries.find((entry) => entry.role === "assistant" && entry.text === "Checking")
+    assert.ok(progress)
+    const forked = await tasks.fork(task.id, progress.id)
+    const history = tasks.get(forked.id).history.entries
+    const text = history.flatMap((entry) => "text" in entry && (entry.role === "user" || entry.role === "assistant") ? [entry.text] : [])
+    assert.deepEqual(text, ["Inspect", "Checking", "Done"])
+    assert.ok(history.some((entry) => entry.role === "tool" && entry.name === "ls"))
+    assert.deepEqual(tasks.get(task.id).history, source.history)
+  } finally {
+    await tasks.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("refuses to fork a turn whose tool call has no result", async () => {
+  const { root, tasks, open, createTask } = await fixture()
+  let restored: Tasks | undefined
+  try {
+    const task = await createTask()
+    const history = SessionManager.create(task.workspace, join(root, "data", "tasks", task.id, "session"))
+    history.appendMessage({ role: "user", content: "Inspect", timestamp: 1 })
+    const assistantId = history.appendMessage(fauxAssistantMessage([
+      fauxText("Checking"), fauxToolCall("ls", { path: "." }),
+    ], { stopReason: "toolUse" }))
+    restored = await open()
+    await assert.rejects(restored.fork(task.id, assistantId), /工具调用/)
+    assert.equal(restored.list().length, 1)
+  } finally {
+    await restored?.close()
     await tasks.close()
     await rm(root, { recursive: true, force: true })
   }

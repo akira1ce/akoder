@@ -5,7 +5,7 @@ import type { Approval, TurnChanges, TurnUsage, WorkbenchApi } from '../../../sh
 import { Button } from '../../components/button.tsx';
 import { errorText } from '../../error-text.ts';
 import { composerPrompt } from '../composer-content.ts';
-import { groupToolCalls } from '../conversation.ts';
+import { groupConversation } from '../conversation.ts';
 import { useWorkbench, workbenchActions } from '../store.ts';
 import type { ConversationRow } from '../types.ts';
 import { MarkdownMessage } from './markdown-message.tsx';
@@ -101,7 +101,7 @@ function UsageNote({ usage }: { usage: TurnUsage }) {
 
 /**
  * The copy button stays visible on replies and hovers on user messages; the time always hovers.
- * Replies read copy → time, user messages time → copy.
+ * Replies read branch → copy → usage → time, user messages time → copy.
  */
 function MessageMeta({
   text,
@@ -274,13 +274,14 @@ export function TaskConversation({
   const draft = useWorkbench((state) => state.drafts[taskId]);
   const sending = draft?.pending === 'send' && task?.revision === draft.sendingRevision;
   const active = task?.status === 'running' || task?.status === 'waiting';
-  const rows = active ? groupToolCalls(task.entries, task.status) : [];
-  if (sending)
-    rows.push(
-      { id: 'sending-prompt', role: 'user', text: composerPrompt(draft.parts) },
-      { id: 'sending-status', role: 'assistant-status', text: '等待模型响应…' }
-    );
-  const streamingId = task?.status === 'running' ? task.entries.at(-1)?.id : undefined;
+  const rows = groupConversation([
+    ...(active ? task?.entries ?? [] : []),
+    ...(sending ? [
+      { id: 'sending-prompt', role: 'user' as const, text: composerPrompt(draft.parts) },
+      { id: 'sending-status', role: 'assistant-status' as const, text: '等待模型响应…' },
+    ] : []),
+  ], task?.status ?? 'idle');
+  const streamingId = task?.status === 'running' ? 'streaming' : undefined;
   const list = useRef<HTMLOListElement>(null);
   const loadBoundary = useRef<HTMLDivElement>(null);
   const olderRequest = useRef<symbol | null>(null);
@@ -302,17 +303,45 @@ export function TaskConversation({
 
   const renderRow = useCallback(
     (item: ConversationRow, streamingId?: string) => {
-      if (item.role === 'tools') return <ToolCallGroup key={item.id} group={item} />;
-      if (item.role === 'changes') {
-        return <TurnChangesRow key={item.id} changes={item} onOpen={() => onOpenChanges(item)} />;
-      }
-      if (item.role === 'assistant-status') {
+      if (item.role === 'reply') {
         return (
-          <li key={item.id} role="status" className="text-muted flex items-center gap-2 text-sm">
-            <LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden="true" />
-            {item.text}
+          <li key={item.id} className="group/message min-w-0">
+            <div className="flex min-w-0 flex-col gap-3">
+              {item.parts.map((part) => {
+                if (part.role === 'tools') {
+                  return (
+                    <ol key={part.id} className="min-w-0">
+                      <ToolCallGroup group={part} />
+                    </ol>
+                  );
+                }
+                if (part.role === 'assistant-status') {
+                  return (
+                    <div key={part.id} role="status" className="text-muted flex items-center gap-2 text-sm">
+                      <LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden="true" />
+                      {part.text}
+                    </div>
+                  );
+                }
+                return <MarkdownMessage key={part.id} text={part.text} streaming={part.id === streamingId} />;
+              })}
+            </div>
+            {item.text && (
+              <MessageMeta
+                text={item.text}
+                at={item.at}
+                usage={item.usage}
+                persistent
+                entryId={item.entryId}
+                onFork={forkMessage}
+                canFork={!active && Boolean(item.entryId)}
+              />
+            )}
           </li>
         );
+      }
+      if (item.role === 'changes') {
+        return <TurnChangesRow key={item.id} changes={item} onOpen={() => onOpenChanges(item)} />;
       }
       if (item.role === 'user') {
         return (
@@ -324,17 +353,12 @@ export function TaskConversation({
           </li>
         );
       }
-      return (
-        <li key={item.id} className="group/message min-w-0">
-          <MarkdownMessage text={item.text} streaming={item.id === streamingId} />
-          <MessageMeta text={item.text} at={item.at} usage={item.usage} persistent entryId={item.id} onFork={forkMessage} canFork={!active} />
-        </li>
-      );
+      return null;
     },
-    [onOpenChanges, forkMessage, active]
+    [onOpenChanges, forkMessage, active, streamingId]
   );
   const historyRows = useMemo(
-    () => groupToolCalls(history?.entries ?? [], 'idle').map((item) => renderRow(item)),
+    () => groupConversation(history?.entries ?? [], 'idle').map((item) => renderRow(item)),
     [history?.entries, renderRow]
   );
   const hasRows = historyRows.length + rows.length > 0;
