@@ -73,6 +73,7 @@ interface Task {
   session?: AgentSession
   runtime?: ModelRuntime
   savingModel?: boolean
+  forking?: boolean
   deleting?: boolean
   controller?: AbortController
   turn?: ActiveTurn
@@ -404,10 +405,54 @@ export class Tasks {
     }
   }
 
+  async fork(id: string, entryId: string): Promise<TaskUpdate> {
+    const source = this.record(id)
+    if (source.controller || source.forking) throw new Error("任务运行期间无法创建分支")
+    if (source.savingModel) throw new Error("正在保存模型选择")
+    const sessionFile = source.history.getSessionFile()
+    if (!sessionFile) throw new Error("会话尚未保存，暂时无法创建分支")
+
+    const branch = source.history.getBranch()
+    const selected = branch.findIndex((entry) => entry.id === entryId && entry.type === "message" && entry.message.role === "assistant")
+    if (selected < 0) throw new Error("找不到这条 AI 回复")
+
+    source.forking = true
+    const forkId = randomUUID()
+    const createdAt = Date.now()
+    const title = `${source.title ?? "新会话"} · 分支`.slice(0, 80)
+    const directory = join(this.directory, forkId)
+    const sessionDirectory = join(directory, "session")
+    try {
+      await mkdir(sessionDirectory, { recursive: true, mode: 0o700 })
+      await this.saveRecord({ id: forkId, workspace: source.workspace, createdAt, title }, source.model)
+
+      // Work on a separate manager: createBranchedSession changes the manager's active session file.
+      const forkHistory = SessionManager.open(sessionFile, sessionDirectory)
+      let leafId = entryId
+      let lastAssistantId = entryId
+      let turnChangesId: string | undefined
+      for (const entry of branch.slice(selected + 1)) {
+        if (entry.type === "message" && entry.message.role === "user") break
+        if (entry.type === "message" && entry.message.role === "assistant") lastAssistantId = entry.id
+        if (entry.type === "custom" && entry.customType === turnChangesType) turnChangesId = entry.id
+      }
+      if (lastAssistantId === entryId && turnChangesId) leafId = turnChangesId
+      forkHistory.createBranchedSession(leafId)
+      return this.update(this.add(forkId, source.workspace, createdAt, source.model, title))
+    } catch (error) {
+      this.records.delete(forkId)
+      await rm(directory, { recursive: true, force: true })
+      throw error
+    } finally {
+      source.forking = false
+    }
+  }
+
   async delete(id: string): Promise<void> {
     if (!this.records.has(id)) return
     const task = this.record(id)
     if (task.controller) throw new Error("请先停止会话再删除")
+    if (task.forking) throw new Error("正在创建分支")
     if (task.savingModel) throw new Error("正在保存模型选择")
 
     const deleted = join(this.directory, deletedTaskPrefix + task.id)
@@ -562,6 +607,7 @@ export class Tasks {
 
   async setModel(id: string, model: ModelRef): Promise<TaskUpdate> {
     const task = this.record(id)
+    if (task.forking) throw new Error("正在创建分支")
     if (task.controller) throw new Error("任务运行期间无法切换模型")
     if (task.savingModel) throw new Error("正在保存模型选择")
     if (!this.models.getModel(model)) throw new Error("这个模型不可用，请重新选择")
@@ -736,6 +782,7 @@ export class Tasks {
 
   private modelForRun(task: Task) {
     if (task.controller) throw new Error("这个任务还在运行")
+    if (task.forking) throw new Error("正在创建分支")
     if (task.savingModel) throw new Error("正在保存模型选择")
     if (!task.model) throw new Error("请选择本会话使用的模型")
     const model = this.models.getModel(task.model)

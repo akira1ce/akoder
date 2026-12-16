@@ -177,6 +177,7 @@ export interface WorkbenchApi {
   }>
   addWorkspace(): Promise<Workspace | null>
   createTask(workspace: string): Promise<TaskUpdate>
+  forkTask(taskId: string, entryId: string): Promise<TaskUpdate>
   deleteTask(taskId: string): Promise<void>
   /** Unregisters the workspace and deletes its sessions; the folder on disk stays. */
   removeWorkspace(path: string): Promise<void>

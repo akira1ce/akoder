@@ -164,6 +164,7 @@ async function start() {
     if (typeof workspace !== "string") throw new Error("无效的工作区")
     return tasks.create(workspace)
   })
+  handle("forkTask", (id, entryId) => tasks.fork(text(id), text(entryId)))
   handle("deleteTask", (id) => tasks.delete(text(id)))
   handle("removeWorkspace", (path) => tasks.removeWorkspace(text(path)))
   handle("renameTask", (id, title) => {

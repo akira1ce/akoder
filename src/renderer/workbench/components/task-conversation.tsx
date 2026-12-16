@@ -1,5 +1,5 @@
 import * as HoverCard from '@animate-ui/react/primitives/radix-ui/hover-card';
-import { Check, Copy, FileDiff, LoaderCircle } from 'lucide-react';
+import { Check, Copy, FileDiff, GitBranch, LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Approval, TurnChanges, TurnUsage, WorkbenchApi } from '../../../shared/workbench.ts';
 import { Button } from '../../components/button.tsx';
@@ -109,6 +109,9 @@ function MessageMeta({
   usage,
   persistent = false,
   timeFirst = false,
+  entryId,
+  onFork,
+  canFork = true,
 }: {
   text: string;
   at?: number;
@@ -116,8 +119,13 @@ function MessageMeta({
   usage?: TurnUsage;
   persistent?: boolean;
   timeFirst?: boolean;
+  entryId?: string;
+  onFork?: (entryId: string) => Promise<void>;
+  canFork?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
+  const [forking, setForking] = useState(false);
+  const [forkError, setForkError] = useState<string | null>(null);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 1600);
@@ -141,6 +149,23 @@ function MessageMeta({
       {copied ? <Check size={12} aria-hidden="true" className="text-positive" /> : <Copy size={12} aria-hidden="true" />}
     </button>
   );
+  const fork = entryId && onFork ? (
+    <button
+      key="fork"
+      type="button"
+      aria-label={forking ? '正在创建分支' : '从这里开新分支'}
+      title={forking ? '正在创建分支…' : '从这里开新分支'}
+      disabled={forking || !canFork}
+      onClick={() => {
+        setForking(true);
+        setForkError(null);
+        void onFork(entryId).catch((cause) => setForkError(cause instanceof Error ? cause.message : String(cause))).finally(() => setForking(false));
+      }}
+      className="hover:bg-accent-soft hover:text-ink grid size-5 place-items-center rounded focus-visible:-outline-offset-1 disabled:opacity-50"
+    >
+      {forking ? <LoaderCircle size={12} aria-hidden="true" className="animate-spin" /> : <GitBranch size={12} aria-hidden="true" />}
+    </button>
+  ) : null;
   const time = clock(at) ? (
     <time key="time" dateTime={at ? new Date(at).toISOString() : undefined} className={`tabular-nums ${hover}`}>
       {clock(at)}
@@ -149,7 +174,8 @@ function MessageMeta({
   return (
     <div className="text-muted mt-1 flex items-center gap-1.5 text-[11px]">
       {/* Usage sits before the hover-revealed time so nothing shifts when the time appears. */}
-      {timeFirst ? [time, copy] : [copy, usage && <UsageNote key="usage" usage={usage} />, time]}
+      {timeFirst ? [time, copy] : [fork, copy, usage && <UsageNote key="usage" usage={usage} />, time]}
+      {forkError && <span role="alert" className="text-danger text-[11px]">{forkError}</span>}
     </div>
   );
 }
@@ -267,6 +293,13 @@ export function TaskConversation({
   const [olderError, setOlderError] = useState<string | null>(null);
   const before = history?.before;
 
+  const forkMessage = useCallback(async (entryId: string) => {
+    if (active) throw new Error('任务运行期间无法创建分支。');
+    const forked = await api.forkTask(taskId, entryId);
+    workbenchActions.receiveTask(forked);
+    workbenchActions.select({ kind: 'session', id: forked.id });
+  }, [active, api, taskId]);
+
   const renderRow = useCallback(
     (item: ConversationRow, streamingId?: string) => {
       if (item.role === 'tools') return <ToolCallGroup key={item.id} group={item} />;
@@ -294,11 +327,11 @@ export function TaskConversation({
       return (
         <li key={item.id} className="group/message min-w-0">
           <MarkdownMessage text={item.text} streaming={item.id === streamingId} />
-          <MessageMeta text={item.text} at={item.at} usage={item.usage} persistent />
+          <MessageMeta text={item.text} at={item.at} usage={item.usage} persistent entryId={item.id} onFork={forkMessage} canFork={!active} />
         </li>
       );
     },
-    [onOpenChanges]
+    [onOpenChanges, forkMessage, active]
   );
   const historyRows = useMemo(
     () => groupToolCalls(history?.entries ?? [], 'idle').map((item) => renderRow(item)),
