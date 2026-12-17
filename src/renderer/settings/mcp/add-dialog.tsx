@@ -1,8 +1,8 @@
 import * as Dialog from "@animate-ui/react/primitives/radix-ui/dialog"
 import { useEffect, useState } from "react"
-import type { McpImportPreview, McpView, WorkbenchApi } from "../../shared/workbench.ts"
-import { Button } from "../components/button.tsx"
-import { errorText } from "../error-text.ts"
+import type { McpImportPreview, McpView, WorkbenchApi } from "../../../shared/workbench.ts"
+import { Button } from "../../components/button.tsx"
+import { errorText } from "../../error-text.ts"
 
 const placeholder = `{
   "mcpServers": {

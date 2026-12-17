@@ -2,11 +2,11 @@ import * as Dialog from "@animate-ui/react/primitives/radix-ui/dialog"
 import * as Select from "@animate-ui/react/primitives/radix-ui/select"
 import { Check, ChevronDown, Plus, X } from "lucide-react"
 import { useImperativeHandle, useRef, useState, type Ref, type SubmitEvent } from "react"
-import { clientPresets, codexUserAgent, providerApis, type ClientPreset, type ProviderApi, type ProviderView } from "../../shared/providers.ts"
-import type { WorkbenchApi } from "../../shared/workbench.ts"
-import { Button } from "../components/button.tsx"
-import { errorText } from "../error-text.ts"
-import { upsertProvider } from "./store.ts"
+import { clientPresets, codexUserAgent, providerApis, type ClientPreset, type ProviderApi, type ProviderView } from "../../../shared/providers.ts"
+import type { WorkbenchApi } from "../../../shared/workbench.ts"
+import { Button } from "../../components/button.tsx"
+import { errorText } from "../../error-text.ts"
+import { upsertProvider } from "../store.ts"
 
 interface ProviderEditorContext {
   provider?: ProviderView

@@ -1,10 +1,10 @@
 import { ExternalLink, Plus } from "lucide-react"
 import { useRef } from "react"
-import type { WorkbenchApi } from "../../shared/workbench.ts"
-import { Button } from "../components/button.tsx"
-import { DeleteDialog, type DeleteDialogHandle } from "../components/delete-dialog.tsx"
-import { ProviderEditor, type ProviderEditorHandle } from "./provider-editor.tsx"
-import { removeProvider, useSettings } from "./store.ts"
+import type { WorkbenchApi } from "../../../shared/workbench.ts"
+import { Button } from "../../components/button.tsx"
+import { DeleteDialog, type DeleteDialogHandle } from "../../components/delete-dialog.tsx"
+import { ProviderEditor, type ProviderEditorHandle } from "./editor.tsx"
+import { removeProvider, useSettings } from "../store.ts"
 
 export function ProviderSettingsPage({ api }: { api: WorkbenchApi }) {
   const providers = useSettings((state) => state.providers)

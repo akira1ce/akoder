@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
-import type { WorkbenchApi, WorkbenchAppearance } from "../../shared/workbench.ts"
-import { Button } from "../components/button.tsx"
-import { errorText } from "../error-text.ts"
-import { applyAppearance, useTheme } from "../theme.ts"
+import type { WorkbenchApi, WorkbenchAppearance } from "../../../shared/workbench.ts"
+import { Button } from "../../components/button.tsx"
+import { errorText } from "../../error-text.ts"
+import { applyAppearance, useTheme } from "../../theme.ts"
 
 const field = "min-h-9 w-full min-w-0 rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-xs placeholder:text-muted"
 

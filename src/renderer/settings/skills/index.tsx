@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
-import type { SkillsView, WorkbenchApi } from "../../shared/workbench.ts"
-import { CopyButton } from "../components/copy-button.tsx"
-import { errorText } from "../error-text.ts"
+import type { SkillsView, WorkbenchApi } from "../../../shared/workbench.ts"
+import { CopyButton } from "../../components/copy-button.tsx"
+import { errorText } from "../../error-text.ts"
 
 export function SkillsSettingsPage({ api }: { api: WorkbenchApi }) {
   const [view, setView] = useState<SkillsView | null>(null)
