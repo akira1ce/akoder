@@ -1,7 +1,7 @@
 import { FileDiff, List, ListTree } from 'lucide-react';
 import { useRef, useState } from 'react';
-import type { ChangedFile, TurnChanges, WorkbenchApi } from '../../../../shared/workbench.ts';
-import { Button } from '../../../components/button.tsx';
+import type { ChangedFile, TurnChanges, WorkbenchApi } from '@/shared/workbench.ts';
+import { Button } from '@render/components/button.tsx';
 import { DiffDialog, FileDiffList, FileDiffTree, LineCounts } from './file-diff.tsx';
 
 function TurnLineCounts({ files }: { files: readonly ChangedFile[] }) {

@@ -1,7 +1,7 @@
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { loadSkills } from "@earendil-works/pi-coding-agent"
-import type { SkillSummary, SkillsView } from "../shared/workbench.ts"
+import type { SkillSummary, SkillsView } from "@/shared/workbench.ts"
 
 /** The shared skill directory every local agent reads; the only source this app loads. */
 export const skillsDirectory = join(homedir(), ".agents", "skills")

@@ -1,7 +1,7 @@
 import { code as highlighter } from '@streamdown/code';
 import type { BundledLanguage, ThemedToken } from 'shiki';
 import { useEffect, useMemo, useState } from 'react';
-import { useDarkMode } from '../../../theme.ts';
+import { useDarkMode } from '@render/theme.ts';
 
 /** Extensions we can highlight; anything else still gets diff colors. */
 const languages: Record<string, BundledLanguage> = {

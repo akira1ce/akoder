@@ -9,10 +9,10 @@ import {
   type ClientPreset,
   type ProviderApi,
   type ProviderView,
-} from '../../../../shared/providers.ts';
-import type { WorkbenchApi } from '../../../../shared/workbench.ts';
-import { Button } from '../../../components/button.tsx';
-import { errorText } from '../../../error-text.ts';
+} from '@/shared/providers.ts';
+import type { WorkbenchApi } from '@/shared/workbench.ts';
+import { Button } from '@render/components/button.tsx';
+import { errorText } from '@render/error-text.ts';
 import { upsertProvider } from '../store.ts';
 
 interface ProviderEditorContext {

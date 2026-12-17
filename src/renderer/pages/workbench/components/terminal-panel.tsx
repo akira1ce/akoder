@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal, type ITheme } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import type { WorkbenchApi } from '../../../../shared/workbench.ts';
-import { errorText } from '../../../error-text.ts';
-import { currentTheme, useDarkMode } from '../../../theme.ts';
+import type { WorkbenchApi } from '@/shared/workbench.ts';
+import { errorText } from '@render/error-text.ts';
+import { currentTheme, useDarkMode } from '@render/theme.ts';
 
 /** Matches the `<html>` background in index.html, so the shell blends into the panel. */
 const palettes: Record<'light' | 'dark', ITheme> = {

@@ -1,8 +1,8 @@
 import { FolderOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { AgentPrompt, WorkbenchApi } from '../../../../shared/workbench.ts';
-import { Button } from '../../../components/button.tsx';
-import { errorText } from '../../../error-text.ts';
+import type { AgentPrompt, WorkbenchApi } from '@/shared/workbench.ts';
+import { Button } from '@render/components/button.tsx';
+import { errorText } from '@render/error-text.ts';
 
 const field = 'min-h-9 w-full min-w-0 rounded-lg border border-line bg-canvas px-3 py-2 text-sm placeholder:text-muted';
 

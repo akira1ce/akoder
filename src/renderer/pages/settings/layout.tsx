@@ -1,7 +1,7 @@
 import { ArrowLeft, Boxes, DatabaseBackup, Palette, Plug, ScrollText, Server, UserRound } from 'lucide-react';
 import { Link, NavLink, Outlet } from 'react-router';
-import { Button } from '../../components/button.tsx';
-import { TitleBar } from '../../components/title-bar.tsx';
+import { Button } from '@render/components/button.tsx';
+import { TitleBar } from '@render/components/title-bar.tsx';
 
 export function SettingsLayout() {
   return (

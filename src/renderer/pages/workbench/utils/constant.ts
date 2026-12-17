@@ -1,4 +1,4 @@
-import type { TaskStatus } from '../../../../shared/workbench.ts';
+import type { TaskStatus } from '@/shared/workbench.ts';
 import type { Draft } from '../types.ts';
 
 export const emptyDraft: Draft = { parts: [], pending: null, error: null };

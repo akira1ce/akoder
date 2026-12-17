@@ -1,6 +1,6 @@
 import * as AlertDialog from "@animate-ui/react/primitives/radix-ui/alert-dialog"
 import { useImperativeHandle, useState, type Ref } from "react"
-import { errorText } from "../error-text.ts"
+import { errorText } from "@render/error-text.ts"
 import { Button } from "./button.tsx"
 
 interface DeleteDialogContext {

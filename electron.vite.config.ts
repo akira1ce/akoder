@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto"
+import { fileURLToPath } from "node:url"
 import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import { defineConfig } from "electron-vite"
+
+const alias = [
+  { find: /^@render\//, replacement: fileURLToPath(new URL("./src/renderer/", import.meta.url)) },
+  { find: /^@\//, replacement: fileURLToPath(new URL("./src/", import.meta.url)) },
+]
 
 // The renderer boots its theme from one inline script in index.html. A production
 // CSP cannot use 'unsafe-inline', so allow that script by hash instead.
@@ -11,14 +17,16 @@ function inlineScriptHashes(html: string) {
 }
 
 export default defineConfig({
-  main: {},
+  main: { resolve: { alias } },
   preload: {
+    resolve: { alias },
     build: {
       rollupOptions: { output: { format: "cjs", entryFileNames: "[name].cjs" } },
     },
   },
   renderer: {
     root: "src/renderer",
+    resolve: { alias },
     plugins: [react(), tailwindcss(), {
       name: "akoder-csp",
       transformIndexHtml(html, { server }) {

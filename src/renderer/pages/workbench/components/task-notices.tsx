@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect } from 'react';
-import { Button } from '../../../components/button.tsx';
+import { Button } from '@render/components/button.tsx';
 import { useWorkbench, workbenchActions, type Notice } from '../store.ts';
 
 const labels = {

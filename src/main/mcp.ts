@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import type { LoadedMcpConfig, McpExposure, McpServerConfig, McpServerEntry } from "@earendil-works/pi-coding-agent"
-import type { McpImportPreview, McpServerView, McpView } from "../shared/workbench.ts"
+import type { McpImportPreview, McpServerView, McpView } from "@/shared/workbench.ts"
 
 /** One config file for the whole app; project `.pi/mcp.json` is never read. */
 export function mcpConfigFile(storage: string) {

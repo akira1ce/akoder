@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron"
-import type { TaskUpdate, WorkbenchApi } from "../shared/workbench.ts"
+import type { TaskUpdate, WorkbenchApi } from "@/shared/workbench.ts"
 
 const workbench: WorkbenchApi = {
   getState: () => ipcRenderer.invoke("workbench:getState"),

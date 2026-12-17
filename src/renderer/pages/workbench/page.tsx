@@ -1,9 +1,9 @@
 import { ArrowDown, FolderPlus, PanelLeftOpen, PanelRight, Plus } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import type { TurnChanges, WorkbenchApi } from '../../../shared/workbench.ts';
-import { Button } from '../../components/button.tsx';
-import { errorText } from '../../error-text.ts';
+import type { TurnChanges, WorkbenchApi } from '@/shared/workbench.ts';
+import { Button } from '@render/components/button.tsx';
+import { errorText } from '@render/error-text.ts';
 import { Composer } from './components/composer.tsx';
 import { TaskConversation } from './components/task-conversation.tsx';
 import { TaskNotices } from './components/task-notices.tsx';
@@ -16,7 +16,7 @@ import { WorkbenchHeader } from './components/workbench-header.tsx';
 import { WorkspaceSidebar, type WorkspaceSidebarHandle } from './components/workspace-sidebar.tsx';
 import { latestTurnChanges } from './utils/conversation.ts';
 import { nextFollowState } from './utils/scroll-follow.ts';
-import { setProviders, useSettings } from '../settings/store.ts';
+import { setProviders, useSettings } from '@render/pages/settings/store.ts';
 import { useWorkbench, workbenchActions } from './store.ts';
 
 const sidebarWidthKey = 'akoder:sidebar-width';

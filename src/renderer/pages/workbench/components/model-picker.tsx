@@ -1,6 +1,6 @@
 import * as DropdownMenu from '@animate-ui/react/primitives/radix-ui/dropdown-menu';
 import { Check, ChevronDown } from 'lucide-react';
-import type { ModelRef, ProviderView } from '../../../../shared/providers.ts';
+import type { ModelRef, ProviderView } from '@/shared/providers.ts';
 
 interface ModelPickerProps {
   providers: ProviderView[];

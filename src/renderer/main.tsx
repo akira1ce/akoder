@@ -1,6 +1,6 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import type { WorkbenchApi } from "../shared/workbench.ts"
+import type { WorkbenchApi } from "@/shared/workbench.ts"
 import { App } from "./app.tsx"
 import "./global.css"
 

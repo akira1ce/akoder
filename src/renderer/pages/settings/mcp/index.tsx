@@ -1,10 +1,10 @@
 import { Eye, FolderOpen, Plus, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import type { McpView, WorkbenchApi } from '../../../../shared/workbench.ts';
+import type { McpView, WorkbenchApi } from '@/shared/workbench.ts';
 import * as Dialog from '@animate-ui/react/primitives/radix-ui/dialog';
-import { Button } from '../../../components/button.tsx';
-import { CopyButton } from '../../../components/copy-button.tsx';
-import { errorText } from '../../../error-text.ts';
+import { Button } from '@render/components/button.tsx';
+import { CopyButton } from '@render/components/copy-button.tsx';
+import { errorText } from '@render/error-text.ts';
 import { McpAddDialog } from './add-dialog.tsx';
 
 export function McpSettingsPage({ api }: { api: WorkbenchApi }) {

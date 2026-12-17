@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { HistoryPage, TaskSummary, TaskUpdate, Workspace } from '../../../shared/workbench.ts';
+import type { HistoryPage, TaskSummary, TaskUpdate, Workspace } from '@/shared/workbench.ts';
 import { emptyDraft } from './utils/constant.ts';
 import type { Draft, Selection } from './types.ts';
 

@@ -13,7 +13,7 @@ import { closeTerminal, closeTerminals, openTerminal, resizeTerminal, writeTermi
 import { taskIdFromUrl } from "./akoder-url.ts"
 import { Settings } from "./settings.ts"
 import type { TaskEvent } from "./tasks.ts"
-import type { SaveAgentPromptInput } from "../shared/workbench.ts"
+import type { SaveAgentPromptInput } from "@/shared/workbench.ts"
 import { ensureVibeIslandManifest, notifyVibeIsland, toVibeIslandEvent } from "./vibe-island.ts"
 
 const background = { light: "#ffffff", dark: "#1b1b1f" } as const

@@ -1,6 +1,6 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent"
 import { FILE_HEADERS_ONLY, formatPatch, structuredPatch } from "diff"
-import type { ChangedFile } from "../shared/workbench.ts"
+import type { ChangedFile } from "@/shared/workbench.ts"
 
 interface FileVersion {
   path: string

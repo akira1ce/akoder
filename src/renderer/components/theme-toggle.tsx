@@ -1,6 +1,6 @@
 import { Moon, Sun } from "lucide-react"
 import { Button } from "./button.tsx"
-import { useTheme } from "../theme.ts"
+import { useTheme } from "@render/theme.ts"
 
 export function ThemeToggle({ className, compact = false }: { className?: string; compact?: boolean }) {
   const { theme, toggle } = useTheme()

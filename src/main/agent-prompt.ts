@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import type { AgentPrompt, SaveAgentPromptInput } from "../shared/workbench.ts"
+import type { AgentPrompt, SaveAgentPromptInput } from "@/shared/workbench.ts"
 import type { Settings } from "./settings.ts"
 
 /** The instructions file lives where Pi looks for an agent-level `AGENTS.md`. */

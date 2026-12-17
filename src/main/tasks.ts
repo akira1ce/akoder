@@ -15,8 +15,8 @@ import {
   type SessionEntry,
 } from "@earendil-works/pi-coding-agent"
 import { fuzzyFilter } from "@earendil-works/pi-tui"
-import { maxClipboardFileBytes, type Activity, type Approval, type HistoryPage, type TaskSummary, type TaskUpdate, type TaskView, type TurnUsage, type Workspace } from "../shared/workbench.ts"
-import type { ModelRef } from "../shared/providers.ts"
+import { maxClipboardFileBytes, type Activity, type Approval, type HistoryPage, type TaskSummary, type TaskUpdate, type TaskView, type TurnUsage, type Workspace } from "@/shared/workbench.ts"
+import type { ModelRef } from "@/shared/providers.ts"
 import { createCommandTools } from "./command-tools.ts"
 import { createFileTools, listWorkspaceFiles } from "./file-tools.ts"
 import { parseModelRef, type Providers } from "./providers.ts"

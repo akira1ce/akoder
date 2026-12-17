@@ -1,5 +1,5 @@
-import type { ProviderConfig } from "../shared/providers.ts"
-import type { BackupSummary, Theme, WorkbenchAppearance } from "../shared/workbench.ts"
+import type { ProviderConfig } from "@/shared/providers.ts"
+import type { BackupSummary, Theme, WorkbenchAppearance } from "@/shared/workbench.ts"
 
 export const backupFormat = "akoder-backup"
 export const backupVersion = 1

@@ -1,9 +1,9 @@
 import * as Dialog from '@animate-ui/react/primitives/radix-ui/dialog';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import type { ChangedFile, WorkbenchApi } from '../../../../shared/workbench.ts';
-import { Button } from '../../../components/button.tsx';
-import { errorText } from '../../../error-text.ts';
+import type { ChangedFile, WorkbenchApi } from '@/shared/workbench.ts';
+import { Button } from '@render/components/button.tsx';
+import { errorText } from '@render/error-text.ts';
 import { treeRows } from '../utils/tree-rows.ts';
 import { PatchView } from './patch-view.tsx';
 

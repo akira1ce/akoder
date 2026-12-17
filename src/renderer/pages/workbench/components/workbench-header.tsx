@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { TaskSummary } from '../../../../shared/workbench.ts';
+import type { TaskSummary } from '@/shared/workbench.ts';
 import { taskStatus } from '../utils/constant.ts';
 
 export function WorkbenchHeader({

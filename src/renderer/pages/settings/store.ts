@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ProviderView } from '../../../shared/providers.ts';
+import type { ProviderView } from '@/shared/providers.ts';
 
 export const useSettings = create<{ providers: ProviderView[] }>()(() => ({ providers: [] }));
 

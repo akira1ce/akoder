@@ -3,11 +3,11 @@ import * as DropdownMenu from '@animate-ui/react/primitives/radix-ui/dropdown-me
 import { Copy, Folder, FolderOpen, FolderPlus, MoreHorizontal, PanelLeftClose, Pencil, Plus, Search, Settings, Trash2 } from 'lucide-react';
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router';
-import type { TaskSummary } from '../../../../shared/workbench.ts';
-import { Button } from '../../../components/button.tsx';
-import { DeleteDialog, type DeleteDialogHandle } from '../../../components/delete-dialog.tsx';
-import { ThemeToggle } from '../../../components/theme-toggle.tsx';
-import { errorText } from '../../../error-text.ts';
+import type { TaskSummary } from '@/shared/workbench.ts';
+import { Button } from '@render/components/button.tsx';
+import { DeleteDialog, type DeleteDialogHandle } from '@render/components/delete-dialog.tsx';
+import { ThemeToggle } from '@render/components/theme-toggle.tsx';
+import { errorText } from '@render/error-text.ts';
 import { taskStatus } from '../utils/constant.ts';
 import { useWorkbench } from '../store.ts';
 

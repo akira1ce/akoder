@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react';
 import { MemoryRouter, Navigate, Route, Routes } from 'react-router';
-import type { WorkbenchApi } from '../shared/workbench.ts';
-import { Button } from './components/button.tsx';
-import { errorText } from './error-text.ts';
-import { SettingsLayout } from './pages/settings/layout.tsx';
-import { AgentSettingsPage } from './pages/settings/agent/index.tsx';
-import { AppearanceSettingsPage } from './pages/settings/appearance/index.tsx';
-import { BackupSettingsPage } from './pages/settings/backup/index.tsx';
-import { ProfileSettingsPage } from './pages/settings/profile/index.tsx';
-import { McpSettingsPage } from './pages/settings/mcp/index.tsx';
-import { SkillsSettingsPage } from './pages/settings/skills/index.tsx';
-import { ProviderSettingsPage } from './pages/settings/provider/index.tsx';
-import { setProviders } from './pages/settings/store.ts';
-import { applyAppearance, currentTheme } from './theme.ts';
-import { WorkbenchPage } from './pages/workbench/page.tsx';
-import { workbenchActions } from './pages/workbench/store.ts';
+import type { WorkbenchApi } from '@/shared/workbench.ts';
+import { Button } from '@render/components/button.tsx';
+import { errorText } from '@render/error-text.ts';
+import { SettingsLayout } from '@render/pages/settings/layout.tsx';
+import { AgentSettingsPage } from '@render/pages/settings/agent/index.tsx';
+import { AppearanceSettingsPage } from '@render/pages/settings/appearance/index.tsx';
+import { BackupSettingsPage } from '@render/pages/settings/backup/index.tsx';
+import { ProfileSettingsPage } from '@render/pages/settings/profile/index.tsx';
+import { McpSettingsPage } from '@render/pages/settings/mcp/index.tsx';
+import { SkillsSettingsPage } from '@render/pages/settings/skills/index.tsx';
+import { ProviderSettingsPage } from '@render/pages/settings/provider/index.tsx';
+import { setProviders } from '@render/pages/settings/store.ts';
+import { applyAppearance, currentTheme } from '@render/theme.ts';
+import { WorkbenchPage } from '@render/pages/workbench/page.tsx';
+import { workbenchActions } from '@render/pages/workbench/store.ts';
 
 type Startup = { kind: 'loading' | 'ready' } | { kind: 'error'; message: string };
 

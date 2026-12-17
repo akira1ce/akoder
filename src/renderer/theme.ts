@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import type { Theme, WorkbenchAppearance } from "../shared/workbench.ts"
+import type { Theme, WorkbenchAppearance } from "@/shared/workbench.ts"
 
 export type { Theme }
 

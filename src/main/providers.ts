@@ -4,7 +4,7 @@ import { getApiProvider } from "@earendil-works/pi-ai/compat"
 import { ModelRuntime } from "@earendil-works/pi-coding-agent"
 import {
   clientPresets, codexUserAgent, providerApis, type ModelCompat, type ModelRef, type ProviderClient, type ProviderConfig, type ProviderModel, type ProviderView,
-} from "../shared/providers.ts"
+} from "@/shared/providers.ts"
 import type { Settings } from "./settings.ts"
 import type { BackupProvider } from "./backup.ts"
 

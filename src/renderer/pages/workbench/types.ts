@@ -1,4 +1,4 @@
-import type { Activity, TurnUsage } from '../../../shared/workbench.ts';
+import type { Activity, TurnUsage } from '@/shared/workbench.ts';
 
 export type Selection = { kind: 'session'; id: string } | { kind: 'workspace'; path: string };
 

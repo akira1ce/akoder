@@ -1,8 +1,8 @@
 import { ExternalLink, Plus } from 'lucide-react';
 import { useRef } from 'react';
-import type { WorkbenchApi } from '../../../../shared/workbench.ts';
-import { Button } from '../../../components/button.tsx';
-import { DeleteDialog, type DeleteDialogHandle } from '../../../components/delete-dialog.tsx';
+import type { WorkbenchApi } from '@/shared/workbench.ts';
+import { Button } from '@render/components/button.tsx';
+import { DeleteDialog, type DeleteDialogHandle } from '@render/components/delete-dialog.tsx';
 import { ProviderEditor, type ProviderEditorHandle } from './editor.tsx';
 import { removeProvider, useSettings } from '../store.ts';
 

@@ -1,7 +1,7 @@
 import * as Popover from '@animate-ui/react/primitives/radix-ui/popover';
 import { LoaderCircle } from 'lucide-react';
-import type { TaskContext } from '../../../../shared/workbench.ts';
-import { Button } from '../../../components/button.tsx';
+import type { TaskContext } from '@/shared/workbench.ts';
+import { Button } from '@render/components/button.tsx';
 
 interface ContextControlProps {
   context: TaskContext;

@@ -1,7 +1,7 @@
 import { File } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
-import { maxClipboardFileBytes, type WorkbenchApi } from '../../../../shared/workbench.ts';
-import { errorText } from '../../../error-text.ts';
+import { maxClipboardFileBytes, type WorkbenchApi } from '@/shared/workbench.ts';
+import { errorText } from '@render/error-text.ts';
 import {
   composerSelection,
   fileMentionAtCaret,

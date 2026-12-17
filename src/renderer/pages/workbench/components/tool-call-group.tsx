@@ -13,7 +13,7 @@ import {
   Trash2,
   Wrench,
 } from 'lucide-react';
-import { CopyButton } from '../../../components/copy-button.tsx';
+import { CopyButton } from '@render/components/copy-button.tsx';
 import { toolName, toolStatus } from '../utils/constant.ts';
 import type { ToolActivity, ToolGroup } from '../types.ts';
 

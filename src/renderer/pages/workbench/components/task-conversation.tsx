@@ -1,9 +1,9 @@
 import * as HoverCard from '@animate-ui/react/primitives/radix-ui/hover-card';
 import { Check, Copy, FileDiff, GitBranch, LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { Approval, TurnChanges, TurnUsage, WorkbenchApi } from '../../../../shared/workbench.ts';
-import { Button } from '../../../components/button.tsx';
-import { errorText } from '../../../error-text.ts';
+import type { Approval, TurnChanges, TurnUsage, WorkbenchApi } from '@/shared/workbench.ts';
+import { Button } from '@render/components/button.tsx';
+import { errorText } from '@render/error-text.ts';
 import { composerPrompt } from '../utils/composer-content.ts';
 import { groupConversation } from '../utils/conversation.ts';
 import { useWorkbench, workbenchActions } from '../store.ts';
