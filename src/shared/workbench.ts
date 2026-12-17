@@ -150,6 +150,7 @@ export interface TaskContext {
 
 export interface TaskUpdate extends TaskSummary {
   model: ModelRef | null
+  autoApprove: boolean
   context: TaskContext | null
   revision: number
   entries: Activity[]
@@ -188,6 +189,8 @@ export interface WorkbenchApi {
   searchTaskFiles(taskId: string, query: string): Promise<string[]>
   saveTaskAttachment(taskId: string, name: string, data: ArrayBuffer): Promise<string>
   setTaskModel(taskId: string, model: ModelRef): Promise<TaskUpdate>
+  /** While enabled, file mutations skip the per-change confirmation for this session. */
+  setTaskAutoApprove(taskId: string, enabled: boolean): Promise<TaskUpdate>
   compactTask(taskId: string): Promise<void>
   runTask(taskId: string, prompt: string): Promise<TaskUpdate>
   cancelTask(taskId: string): Promise<void>

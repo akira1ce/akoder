@@ -17,10 +17,11 @@ interface ComposerInputProps {
   taskId: string | null;
   draft: Draft;
   disabled: boolean;
+  active: boolean;
   canSend: boolean;
 }
 
-export function ComposerInput({ api, taskId, draft, disabled, canSend }: ComposerInputProps) {
+export function ComposerInput({ api, taskId, draft, disabled, active, canSend }: ComposerInputProps) {
   const editor = useRef<HTMLDivElement>(null);
   const rendered = useRef<ComposerPart[]>(null);
   const composing = useRef(false);
@@ -37,7 +38,9 @@ export function ComposerInput({ api, taskId, draft, disabled, canSend }: Compose
     ? '打开或新建会话后即可输入指令'
     : draft.pending === 'paste'
       ? '正在粘贴文件…'
-      : '描述你想完成的工作，输入 @ 引用文件…';
+      : active
+        ? '描述你想完成的工作，输入 @ 引用文件… · Enter 插入 · Shift + Enter 换行'
+        : '描述你想完成的工作，输入 @ 引用文件… · Enter 发送 · Shift + Enter 换行';
 
   useLayoutEffect(() => {
     if (editor.current && rendered.current !== draft.parts) {

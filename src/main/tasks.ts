@@ -67,6 +67,7 @@ interface Task {
   workspace: string
   createdAt: number
   model: ModelRef | null
+  autoApprove: boolean
   contextTokens?: number
   compacting?: boolean
   history: SessionManager
@@ -329,7 +330,7 @@ export class Tasks {
       if (entry.type === "message" && entry.message.role === "user") first = entry.message
     }
     const task: Task = {
-      id, workspace, createdAt, model, history, error: null, revision: 0, writing: false, toolResults: new Map(),
+      id, workspace, createdAt, model, autoApprove: false, history, error: null, revision: 0, writing: false, toolResults: new Map(),
       queue: { steering: [], followUp: [] },
       title: savedTitle ?? (first && promptTitle(first.content)),
       contextTokens: history.getLeafId() === null ? 0 : undefined,
@@ -531,6 +532,7 @@ export class Tasks {
     return {
       ...this.summary(task),
       model: task.model,
+      autoApprove: task.autoApprove,
       context: model ? {
         tokens: task.contextTokens ?? null,
         contextWindow: model.contextWindow,
@@ -612,6 +614,13 @@ export class Tasks {
     }
     this.record(id)
     return path
+  }
+
+  async setAutoApprove(id: string, enabled: boolean): Promise<TaskUpdate> {
+    const task = this.record(id)
+    if (task.autoApprove === enabled) return this.update(task)
+    task.autoApprove = enabled
+    return this.publish(task)
   }
 
   async setModel(id: string, model: ModelRef): Promise<TaskUpdate> {
@@ -919,6 +928,7 @@ export class Tasks {
       }
     }
     task.writing = true
+    if (task.autoApprove) return true
     const { promise: decision, resolve } = Promise.withResolvers<boolean>()
     const request = { ...change, id: randomUUID() }
     const settle = (approved: boolean) => {

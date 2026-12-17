@@ -1,5 +1,5 @@
-import { ArrowUp, CornerDownLeft, Square, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { ArrowUp, CornerDownLeft, ShieldCheck, Square, Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useShallow } from 'zustand/react/shallow';
 import type { ModelRef } from '@/shared/providers.ts';
@@ -24,6 +24,7 @@ interface ComposerProps {
 export function Composer({ api, taskId, above }: ComposerProps) {
   const status = useWorkbench((state) => (taskId ? state.views[taskId]?.status : undefined));
   const model = useWorkbench((state) => (taskId ? (state.views[taskId]?.model ?? null) : null));
+  const autoApprove = useWorkbench((state) => (taskId ? (state.views[taskId]?.autoApprove ?? false) : false));
   const context = useWorkbench(useShallow((state) => (taskId ? (state.views[taskId]?.context ?? null) : null)));
   const queue = useWorkbench(useShallow((state) => (taskId ? (state.views[taskId]?.queue ?? null) : null)));
   const providers = useSettings((state) => state.providers);
@@ -41,12 +42,11 @@ export function Composer({ api, taskId, above }: ComposerProps) {
   const canSteer = ready && active && queue !== null;
   const canCompact = Boolean(selected) && (context?.tokens ?? 0) > 0 && !active && !draft.pending;
   const canCancel = active && (!draft.pending || draft.pending === 'compact');
-  const [steerMode, setSteerMode] = useState<'steer' | 'followUp'>('followUp');
   const queuedItems = [
     ...(queue?.followUp ?? []).map((text) => ({ text, mode: 'followUp' as const })),
     ...(queue?.steering ?? []).map((text) => ({ text, mode: 'steer' as const })),
   ];
-  const actionLabel = active ? (steerMode === 'steer' ? '插入到当前任务' : '排到本轮结束后') : '发送指令';
+  const actionLabel = active ? '排到本轮结束后' : '发送指令';
 
   async function removeQueued(mode: 'steer' | 'followUp', text: string) {
     if (!taskId) return;
@@ -54,6 +54,15 @@ export function Composer({ api, taskId, above }: ComposerProps) {
       workbenchActions.receiveTask(await api.removeQueuedTask(taskId, mode, text));
     } catch (cause) {
       workbenchActions.updateDraft(taskId, { error: errorText(cause, '无法移除这条排队。') });
+    }
+  }
+
+  async function toggleAutoApprove() {
+    if (!taskId) return;
+    try {
+      workbenchActions.receiveTask(await api.setTaskAutoApprove(taskId, !autoApprove));
+    } catch (cause) {
+      workbenchActions.updateDraft(taskId, { error: errorText(cause, '无法切换自动批准。') });
     }
   }
 
@@ -71,19 +80,24 @@ export function Composer({ api, taskId, above }: ComposerProps) {
   }
 
   async function submit(action: 'send' | 'cancel' | 'steer') {
-    if (!taskId || (action === 'send' ? !canSend : action === 'steer' ? !canSteer : !canCancel)) return;
+    if (!taskId) return;
+    if (action === 'send' && !(active ? canSteer : canSend)) return;
+    if (action === 'steer' && !canSteer) return;
+    if (action === 'cancel' && !canCancel) return;
 
+    const sendingRevision = action === 'send' && !active ? useWorkbench.getState().views[taskId]?.revision : undefined;
     workbenchActions.updateDraft(taskId, {
       pending: action === 'cancel' ? 'cancel' : 'send',
       error: null,
-      sendingRevision: action === 'send' ? useWorkbench.getState().views[taskId]?.revision : undefined,
+      sendingRevision,
     });
     try {
       if (action === 'send') {
-        workbenchActions.receiveTask(await api.runTask(taskId, prompt));
+        const result = active ? await api.steerTask(taskId, prompt, 'followUp') : await api.runTask(taskId, prompt);
+        workbenchActions.receiveTask(result);
         workbenchActions.updateDraft(taskId, { parts: [] });
       } else if (action === 'steer') {
-        workbenchActions.receiveTask(await api.steerTask(taskId, prompt, steerMode));
+        workbenchActions.receiveTask(await api.steerTask(taskId, prompt, 'steer'));
         workbenchActions.updateDraft(taskId, { parts: [] });
       } else {
         await api.cancelTask(taskId);
@@ -152,10 +166,18 @@ export function Composer({ api, taskId, above }: ComposerProps) {
         className="content-width border-line bg-canvas focus-within:border-focus/65 focus-within:ring-focus/15 relative z-10 rounded-2xl border shadow-xs focus-within:ring-2"
         onSubmit={(event) => {
           event.preventDefault();
-          void submit(active ? 'steer' : 'send');
+          void submit('send');
         }}
       >
-        <ComposerInput key={taskId} api={api} taskId={taskId} draft={draft} disabled={!canEdit} canSend={canSend || canSteer} />
+        <ComposerInput
+          key={taskId}
+          api={api}
+          taskId={taskId}
+          draft={draft}
+          disabled={!canEdit}
+          active={active}
+          canSend={canSend || canSteer}
+        />
         {draft.error && (
           <p role="alert" className="text-danger px-4 pb-2 text-sm wrap-anywhere">
             {draft.error}
@@ -188,33 +210,27 @@ export function Composer({ api, taskId, above }: ComposerProps) {
               }}
             />
           )}
-          {active ? (
-            <div role="group" aria-label="插入方式" className="bg-surface flex shrink-0 items-center rounded-lg p-0.5 text-xs">
-              {(
-                [
-                  ['followUp', '本轮结束后'],
-                  ['steer', '插一句'],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={steerMode === value}
-                  title={value === 'steer' ? '在下一个步骤插入当前轮' : '等本轮结束后再发送（默认）'}
-                  onClick={() => setSteerMode(value)}
-                  className="text-muted aria-pressed:bg-canvas aria-pressed:text-ink rounded-md px-2 py-1 aria-pressed:shadow-xs"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          ) : (
-            selected && (
-              <p className="text-muted hidden min-w-0 items-center gap-1.5 px-1 text-xs sm:flex">
-                <CornerDownLeft size={14} className="shrink-0" />
-                <span className="truncate">Enter 发送 · Shift + Enter 换行</span>
-              </p>
-            )
+          {canEdit && (
+            <Button
+              htmlType="button"
+              variant={autoApprove ? 'accent' : 'ghost'}
+              type={autoApprove ? 'warning' : 'primary'}
+              size="sm"
+              icon={<ShieldCheck />}
+              aria-pressed={autoApprove}
+              aria-label={autoApprove ? '关闭自动批准改动' : '开启自动批准改动'}
+              title={
+                autoApprove
+                  ? '自动批准已开启：文件写入、编辑、删除和移动不再逐项确认。点击关闭。'
+                  : '自动批准改动：文件写入、编辑、删除和移动不再逐项确认。'
+              }
+              className="rounded-full text-xs"
+              onClick={() => {
+                void toggleAutoApprove();
+              }}
+            >
+              自动批准
+            </Button>
           )}
           {active && (
             <Button

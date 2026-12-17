@@ -15,6 +15,7 @@ const workbench: WorkbenchApi = {
   searchTaskFiles: (id, query) => ipcRenderer.invoke("workbench:searchTaskFiles", id, query),
   saveTaskAttachment: (id, name, data) => ipcRenderer.invoke("workbench:saveTaskAttachment", id, name, data),
   setTaskModel: (id, model) => ipcRenderer.invoke("workbench:setTaskModel", id, model),
+  setTaskAutoApprove: (id, enabled) => ipcRenderer.invoke("workbench:setTaskAutoApprove", id, enabled),
   compactTask: (id) => ipcRenderer.invoke("workbench:compactTask", id),
   runTask: (id, prompt) => ipcRenderer.invoke("workbench:runTask", id, prompt),
   cancelTask: (id) => ipcRenderer.invoke("workbench:cancelTask", id),

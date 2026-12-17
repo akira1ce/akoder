@@ -182,6 +182,10 @@ async function start() {
   handle("searchTaskFiles", (id, query) => tasks.searchFiles(text(id), query))
   handle("saveTaskAttachment", (id, name, data) => tasks.saveAttachment(text(id), name, data))
   handle("setTaskModel", (id, model) => tasks.setModel(text(id), parseModelRef(model)))
+  handle("setTaskAutoApprove", (id, enabled) => {
+    if (typeof enabled !== "boolean") throw new Error("无效的自动批准设置")
+    return tasks.setAutoApprove(text(id), enabled)
+  })
   handle("compactTask", (id) => tasks.compact(text(id)))
   handle("runTask", (id, prompt) => tasks.start(text(id), text(prompt)))
   handle("cancelTask", (id) => tasks.cancel(text(id)))
