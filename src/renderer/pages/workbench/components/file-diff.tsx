@@ -1,8 +1,9 @@
 import * as Dialog from '@animate-ui/react/primitives/radix-ui/dialog';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangedFile, WorkbenchApi } from '@/shared/workbench.ts';
 import { Button } from '@render/components/button.tsx';
+import { copyText } from '@render/components/copy-button.tsx';
 import { errorText } from '@render/error-text.ts';
 import { treeRows } from '../utils/tree-rows.ts';
 import { PatchView } from './patch-view.tsx';
@@ -17,6 +18,34 @@ export const changeStatus = {
 
 export function fileName(file: ChangedFile) {
   return file.fromPath === undefined ? file.path : `${file.fromPath} → ${file.path}`;
+}
+
+function CopyablePath({ file }: { file: ChangedFile }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number>(undefined);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  async function copy() {
+    if (!(await copyText(file.path))) return;
+    setCopied(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCopied(false), 1600);
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void copy();
+      }}
+      title={copied ? '已复制' : `点击复制路径：${file.path}`}
+      aria-label={`点击复制路径：${file.path}`}
+      className={`hover:bg-surface -mx-1 min-w-0 flex-1 truncate rounded px-1 py-0.5 text-left text-[13px] focus-visible:-outline-offset-2 ${copied ? 'text-positive' : ''}`}
+    >
+      <code>{fileName(file)}</code>
+    </button>
+  );
 }
 
 export function LineCounts({ additions, deletions }: Pick<ChangedFile, 'additions' | 'deletions'>) {
@@ -190,7 +219,7 @@ export function DiffDialog({
                 >
                   {changeStatus[file.kind].letter}
                 </span>
-                <code className="min-w-0 flex-1 truncate text-[13px]">{fileName(file)}</code>
+                <CopyablePath file={file} />
                 <LineCounts additions={file.additions} deletions={file.deletions} />
               </>
             )}

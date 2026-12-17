@@ -332,6 +332,9 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
       workbenchActions.receiveTask(view);
       workbenchActions.select({ kind: 'session', id: view.id });
       sidebar.current?.reveal(path);
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>('[aria-label="输入任务指令"]')?.focus();
+      });
     } catch (cause) {
       setCreateError(errorText(cause, '无法新建会话。'));
     } finally {
