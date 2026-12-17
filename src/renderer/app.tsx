@@ -1,76 +1,91 @@
-import { useEffect, useState } from "react"
-import { MemoryRouter, Navigate, Route, Routes } from "react-router"
-import type { WorkbenchApi } from "../shared/workbench.ts"
-import { Button } from "./components/button.tsx"
-import { errorText } from "./error-text.ts"
-import { SettingsLayout } from "./settings/layout.tsx"
-import { AgentSettingsPage } from "./settings/agent/index.tsx"
-import { AppearanceSettingsPage } from "./settings/appearance/index.tsx"
-import { BackupSettingsPage } from "./settings/backup/index.tsx"
-import { ProfileSettingsPage } from "./settings/profile/index.tsx"
-import { McpSettingsPage } from "./settings/mcp/index.tsx"
-import { SkillsSettingsPage } from "./settings/skills/index.tsx"
-import { ProviderSettingsPage } from "./settings/provider/index.tsx"
-import { setProviders } from "./settings/store.ts"
-import { applyAppearance, currentTheme } from "./theme.ts"
-import { WorkbenchPage } from "./workbench/page.tsx"
-import { workbenchActions } from "./workbench/store.ts"
+import { useEffect, useState } from 'react';
+import { MemoryRouter, Navigate, Route, Routes } from 'react-router';
+import type { WorkbenchApi } from '../shared/workbench.ts';
+import { Button } from './components/button.tsx';
+import { errorText } from './error-text.ts';
+import { SettingsLayout } from './pages/settings/layout.tsx';
+import { AgentSettingsPage } from './pages/settings/agent/index.tsx';
+import { AppearanceSettingsPage } from './pages/settings/appearance/index.tsx';
+import { BackupSettingsPage } from './pages/settings/backup/index.tsx';
+import { ProfileSettingsPage } from './pages/settings/profile/index.tsx';
+import { McpSettingsPage } from './pages/settings/mcp/index.tsx';
+import { SkillsSettingsPage } from './pages/settings/skills/index.tsx';
+import { ProviderSettingsPage } from './pages/settings/provider/index.tsx';
+import { setProviders } from './pages/settings/store.ts';
+import { applyAppearance, currentTheme } from './theme.ts';
+import { WorkbenchPage } from './pages/workbench/page.tsx';
+import { workbenchActions } from './pages/workbench/store.ts';
 
-type Startup = { kind: "loading" | "ready" } | { kind: "error"; message: string }
+type Startup = { kind: 'loading' | 'ready' } | { kind: 'error'; message: string };
 
 export function App({ api }: { api?: WorkbenchApi }) {
-  const [startup, setStartup] = useState<Startup>({ kind: "loading" })
-  const [attempt, setAttempt] = useState(0)
+  const [startup, setStartup] = useState<Startup>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!api) return
+    if (!api) return;
 
-    let mounted = true
-    let unsubscribe: (() => void) | undefined
+    let mounted = true;
+    let unsubscribe: (() => void) | undefined;
     async function load(bridge: WorkbenchApi) {
       try {
         unsubscribe = bridge.onTaskUpdate((view) => {
-          if (mounted) workbenchActions.receiveTask(view)
-        })
-        const state = await bridge.getState()
-        if (!mounted) return
+          if (mounted) workbenchActions.receiveTask(view);
+        });
+        const state = await bridge.getState();
+        if (!mounted) return;
 
-        workbenchActions.load(state)
-        applyAppearance(state.appearance)
-        setProviders(state.providers)
-        setStartup({ kind: "ready" })
+        workbenchActions.load(state);
+        applyAppearance(state.appearance);
+        setProviders(state.providers);
+        setStartup({ kind: 'ready' });
       } catch (cause) {
-        if (mounted) setStartup({ kind: "error", message: errorText(cause, "无法打开工作台。") })
+        if (mounted) setStartup({ kind: 'error', message: errorText(cause, '无法打开工作台。') });
       }
     }
-    void load(api)
+    void load(api);
     return () => {
-      mounted = false
-      unsubscribe?.()
-    }
-  }, [api, attempt])
+      mounted = false;
+      unsubscribe?.();
+    };
+  }, [api, attempt]);
 
   useEffect(() => {
-    void api?.setTheme(currentTheme()).catch(() => {})
-  }, [api])
+    void api?.setTheme(currentTheme()).catch(() => {});
+  }, [api]);
 
-  if (!api || startup.kind !== "ready") {
+  if (!api || startup.kind !== 'ready') {
     return (
       <main className="grid h-dvh place-items-center overflow-y-auto px-4 py-6">
         <div className="w-full max-w-96 text-center">
           {!api ? (
-            <p role="alert" className="text-sm leading-6 text-danger">无法连接到桌面进程。请在 Akoder 桌面应用中打开工作台。</p>
-          ) : startup.kind === "error" ? (
+            <p role="alert" className="text-danger text-sm leading-6">
+              无法连接到桌面进程。请在 Akoder 桌面应用中打开工作台。
+            </p>
+          ) : startup.kind === 'error' ? (
             <>
-              <p role="alert" className="text-sm leading-6 text-danger wrap-anywhere">{startup.message}</p>
-              <Button variant="outline" className="mt-4" onClick={() => { setStartup({ kind: "loading" }); setAttempt((current) => current + 1) }}>重试</Button>
+              <p role="alert" className="text-danger text-sm leading-6 wrap-anywhere">
+                {startup.message}
+              </p>
+              <Button
+                variant="outline"
+                className="mt-4"
+                onClick={() => {
+                  setStartup({ kind: 'loading' });
+                  setAttempt((current) => current + 1);
+                }}
+              >
+                重试
+              </Button>
             </>
           ) : (
-            <p role="status" className="text-sm text-muted">正在打开工作台…</p>
+            <p role="status" className="text-muted text-sm">
+              正在打开工作台…
+            </p>
           )}
         </div>
       </main>
-    )
+    );
   }
 
   return (
@@ -90,5 +105,5 @@ export function App({ api }: { api?: WorkbenchApi }) {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </MemoryRouter>
-  )
+  );
 }
