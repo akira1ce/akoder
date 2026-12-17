@@ -10,6 +10,7 @@ const workbench: WorkbenchApi = {
   removeWorkspace: (path) => ipcRenderer.invoke("workbench:removeWorkspace", path),
   renameTask: (id, title) => ipcRenderer.invoke("workbench:renameTask", id, title),
   getTask: (id) => ipcRenderer.invoke("workbench:getTask", id),
+  getTaskQuestions: (id) => ipcRenderer.invoke("workbench:getTaskQuestions", id),
   getTaskHistory: (id, before) => ipcRenderer.invoke("workbench:getTaskHistory", id, before),
   getChangeDiff: (id, changesId, fileId) => ipcRenderer.invoke("workbench:getChangeDiff", id, changesId, fileId),
   searchTaskFiles: (id, query) => ipcRenderer.invoke("workbench:searchTaskFiles", id, query),

@@ -64,6 +64,11 @@ export interface Approval {
   patch: string
 }
 
+export interface TaskQuestion {
+  id: string
+  text: string
+}
+
 export interface HistoryPage {
   entries: Activity[]
   before: string | null
@@ -184,6 +189,7 @@ export interface WorkbenchApi {
   removeWorkspace(path: string): Promise<void>
   renameTask(taskId: string, title: string): Promise<TaskUpdate>
   getTask(taskId: string): Promise<TaskView>
+  getTaskQuestions(taskId: string): Promise<TaskQuestion[]>
   getTaskHistory(taskId: string, before: string): Promise<HistoryPage>
   getChangeDiff(taskId: string, changesId: string, fileId: string): Promise<string>
   searchTaskFiles(taskId: string, query: string): Promise<string[]>

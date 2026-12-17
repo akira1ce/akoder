@@ -10,6 +10,7 @@ import { TaskNotices } from './components/task-notices.tsx';
 import { CommandPalette, type PaletteCommand } from './components/command-palette.tsx';
 import { PanelPicker, type PanelTool } from './components/panel-tools.tsx';
 import { PanelTabs, type PanelTab } from './components/panel-tabs.tsx';
+import { QuestionNav } from './components/question-nav.tsx';
 import { TerminalPanel } from './components/terminal-panel.tsx';
 import { ChangesPanel, DiffDivider } from './components/turn-changes.tsx';
 import { WorkbenchHeader } from './components/workbench-header.tsx';
@@ -191,16 +192,14 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   const jumpToBottom = useCallback(() => {
     const element = viewport.current;
     if (!element) return;
-    following.current = true;
-    if (scrollFrame.current !== null) {
-      cancelAnimationFrame(scrollFrame.current);
-      scrollFrame.current = null;
-    }
-    if (showJumpRef.current) {
-      showJumpRef.current = false;
-      setShowJump(false);
-    }
-    element.scrollTop = element.scrollHeight;
+    element.scrollTo({
+      top: element.scrollHeight,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  }, []);
+
+  const cancelFollowing = useCallback(() => {
+    following.current = false;
   }, []);
 
   useEffect(() => {
@@ -478,7 +477,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
           onCollapse={() => setSidebarOpen(false)}
         />
       )}
-      <div className="flex min-h-0 min-w-0 flex-1">
+      <div className="relative flex min-h-0 min-w-0 flex-1">
         <main ref={viewport} className="min-h-0 min-w-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto overscroll-contain">
           <div ref={content} className="flex min-h-full flex-col">
             <WorkbenchHeader
@@ -554,23 +553,25 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
             <Composer
               api={api}
               taskId={taskId}
+              aboveVisible={showJump}
               above={
-                showJump && (
-                  <Button
-                    variant="outline"
-                    type="primary"
-                    size="sm"
-                    icon={<ArrowDown />}
-                    aria-label="滚动到底部"
-                    title="滚动到底部"
-                    className="rounded-full shadow-lg"
-                    onClick={jumpToBottom}
-                  />
-                )
+                <Button
+                  variant="outline"
+                  type="primary"
+                  size="sm"
+                  icon={<ArrowDown />}
+                  aria-label="滚动到底部"
+                  title="滚动到底部"
+                  className="rounded-full shadow-lg"
+                  onClick={jumpToBottom}
+                />
               }
             />
           </div>
         </main>
+        {taskId && (
+          <QuestionNav key={taskId} api={api} taskId={taskId} viewport={viewport} onJumpStart={cancelFollowing} />
+        )}
         {taskId && (
           <>
             {panelVisible && <DiffDivider size={diffSize} setSize={setDiffSize} />}

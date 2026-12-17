@@ -15,7 +15,7 @@ import {
   type SessionEntry,
 } from "@earendil-works/pi-coding-agent"
 import { fuzzyFilter } from "@earendil-works/pi-tui"
-import { maxClipboardFileBytes, type Activity, type Approval, type HistoryPage, type TaskSummary, type TaskUpdate, type TaskView, type TurnUsage, type Workspace } from "@/shared/workbench.ts"
+import { maxClipboardFileBytes, type Activity, type Approval, type HistoryPage, type TaskQuestion, type TaskSummary, type TaskUpdate, type TaskView, type TurnUsage, type Workspace } from "@/shared/workbench.ts"
 import type { ModelRef } from "@/shared/providers.ts"
 import { createCommandTools } from "./command-tools.ts"
 import { createFileTools, listWorkspaceFiles } from "./file-tools.ts"
@@ -564,6 +564,16 @@ export class Tasks {
     const entry = history.getEntry(before)
     if (entry?.type !== "message" || entry.message.role !== "user") throw new Error("找不到会话历史位置")
     return historyPage(history, entry.parentId)
+  }
+
+  getQuestions(id: string): TaskQuestion[] {
+    const questions: TaskQuestion[] = []
+    for (const entry of sessionEntries(this.record(id).history)) {
+      if (entry.type !== "message" || entry.message.role !== "user") continue
+      const text = textOf(entry.message.content)
+      if (text.trim()) questions.push({ id: entry.id, text })
+    }
+    return questions.reverse()
   }
 
   getChangeDiff(id: string, changesId: string, fileId: string): string {

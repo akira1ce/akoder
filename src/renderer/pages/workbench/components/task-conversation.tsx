@@ -360,7 +360,11 @@ export function TaskConversation({
       }
       if (item.role === 'user') {
         return (
-          <li key={item.id} className="group/message flex min-w-0 flex-col items-end">
+          <li
+            key={item.id}
+            data-question-id={item.id}
+            className="group/message scroll-mt-[calc(var(--app-bar-height)+1rem)] flex min-w-0 flex-col items-end"
+          >
             <div className="bg-surface ml-auto max-h-80 max-w-[88%] min-w-0 overflow-auto rounded-2xl px-4 py-2.5 text-sm leading-7 wrap-anywhere whitespace-pre-wrap">
               {item.text}
             </div>

@@ -17,11 +17,12 @@ import { ModelPicker } from './model-picker.tsx';
 interface ComposerProps {
   api: WorkbenchApi;
   taskId: string | null;
-  /** Docked above the input inside the sticky footer, so it can never cover the input. */
+  /** Floating above the footer without taking part in its layout. */
   above?: ReactNode;
+  aboveVisible?: boolean;
 }
 
-export function Composer({ api, taskId, above }: ComposerProps) {
+export function Composer({ api, taskId, above, aboveVisible = true }: ComposerProps) {
   const status = useWorkbench((state) => (taskId ? state.views[taskId]?.status : undefined));
   const model = useWorkbench((state) => (taskId ? (state.views[taskId]?.model ?? null) : null));
   const autoApprove = useWorkbench((state) => (taskId ? (state.views[taskId]?.autoApprove ?? false) : false));
@@ -126,8 +127,18 @@ export function Composer({ api, taskId, above }: ComposerProps) {
   }
 
   return (
-    <footer className="sticky bottom-0 z-10 shrink-0 px-4 pb-4 sm:px-6 sm:pb-5">
-      {above && <div className="flex justify-center pb-2">{above}</div>}
+    <footer className="sticky bottom-0 z-10 shrink-0 px-4 pb-4 sm:px-6 sm:pb-5 relative">
+      {above && (
+        <div
+          aria-hidden={!aboveVisible}
+          inert={!aboveVisible}
+          className={`pointer-events-none absolute inset-x-0 bottom-full z-20 mb-2 flex justify-center transition-all duration-200 ease-out motion-reduce:transition-none ${
+            aboveVisible ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-2 scale-95 opacity-0'
+          }`}
+        >
+          <div className={aboveVisible ? 'pointer-events-auto' : undefined}>{above}</div>
+        </div>
+      )}
       {active && queuedItems.length > 0 && (
         <div className="content-width border-line bg-surface relative z-0 mx-auto -mb-2 max-w-[740px] rounded-t-2xl border border-b-0 px-3 pt-2 pb-3.5">
           <ul aria-label="排队中的指令" className="space-y-px">

@@ -172,6 +172,7 @@ async function start() {
     return tasks.rename(text(id), title)
   })
   handle("getTask", (id) => tasks.get(text(id)))
+  handle("getTaskQuestions", (id) => tasks.getQuestions(text(id)))
   handle("consumeFocusRequest", () => {
     const taskId = pendingFocus
     pendingFocus = null
