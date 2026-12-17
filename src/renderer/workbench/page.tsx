@@ -15,6 +15,7 @@ import { ChangesPanel, DiffDivider } from "./components/turn-changes.tsx"
 import { WorkbenchHeader } from "./components/workbench-header.tsx"
 import { WorkspaceSidebar, type WorkspaceSidebarHandle } from "./components/workspace-sidebar.tsx"
 import { latestTurnChanges } from "./conversation.ts"
+import { nextFollowState } from "./scroll-follow.ts"
 import { setProviders, useSettings } from "../settings/store.ts"
 import { useWorkbench, workbenchActions } from "./store.ts"
 
@@ -77,9 +78,11 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   const diffButton = useRef<HTMLButtonElement>(null)
   const sidebar = useRef<WorkspaceSidebarHandle>(null)
   const viewport = useRef<HTMLElement>(null)
-  const sentinel = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
   /** The end of the conversation is on screen, so new content may scroll itself in. */
-  const atBottom = useRef(true)
+  const following = useRef(true)
+  const showJumpRef = useRef(false)
+  const scrollFrame = useRef<number | null>(null)
   const [showJump, setShowJump] = useState(false)
   const selection = useWorkbench((state) => state.selection)
   const taskId = selection?.kind === "session" ? selection.id : null
@@ -172,32 +175,58 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
 
 
   const scrollToLatest = useCallback(() => {
-    const element = viewport.current
-    if (atBottom.current && element) element.scrollTop = element.scrollHeight
+    if (!following.current || scrollFrame.current !== null) return
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = null
+      const element = viewport.current
+      if (!element || !following.current) return
+      element.scrollTop = element.scrollHeight
+    })
   }, [])
 
   const jumpToBottom = useCallback(() => {
     const element = viewport.current
     if (!element) return
-    atBottom.current = true
+    following.current = true
+    if (scrollFrame.current !== null) {
+      cancelAnimationFrame(scrollFrame.current)
+      scrollFrame.current = null
+    }
+    if (showJumpRef.current) {
+      showJumpRef.current = false
+      setShowJump(false)
+    }
     element.scrollTop = element.scrollHeight
   }, [])
 
-  // The sentinel decides both: visible means "following", hidden means "the reader owns the scroll".
   useEffect(() => {
     const root = viewport.current
-    const target = sentinel.current
-    if (!root || !target || typeof IntersectionObserver === "undefined") return
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        atBottom.current = entry.isIntersecting
-        setShowJump(!entry.isIntersecting)
-      },
-      { root },
-    )
-    observer.observe(target)
+    if (!root) return
+    const onScroll = () => {
+      const next = nextFollowState(following.current, root.scrollHeight - root.scrollTop - root.clientHeight)
+      if (next === following.current) return
+      following.current = next
+      const jump = !next
+      if (showJumpRef.current !== jump) {
+        showJumpRef.current = jump
+        setShowJump(jump)
+      }
+    }
+    root.addEventListener("scroll", onScroll, { passive: true })
+    return () => root.removeEventListener("scroll", onScroll)
+  }, [])
+
+  useEffect(() => {
+    const element = content.current
+    if (!element || typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(() => scrollToLatest())
+    observer.observe(element)
     return () => observer.disconnect()
-  }, [taskId])
+  }, [scrollToLatest])
+
+  useEffect(() => () => {
+    if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current)
+  }, [])
 
   useEffect(() => {
     remember(sidebarWidthKey, String(sidebarWidth))
@@ -240,7 +269,11 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
   }, [navigate, panelOpen, pending, taskId, activeTab, workspacePath])
 
   useLayoutEffect(() => {
-    atBottom.current = true
+    following.current = true
+    if (showJumpRef.current) {
+      showJumpRef.current = false
+      setShowJump(false)
+    }
     if (taskId) scrollToLatest()
   }, [taskId, scrollToLatest])
 
@@ -393,7 +426,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
           ref={viewport}
           className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
         >
-          <div className="flex min-h-full flex-col">
+          <div ref={content} className="flex min-h-full flex-col">
             <WorkbenchHeader task={task} leading={sidebarOpen ? undefined : (
               <Button variant="ghost" size="sm" icon={<PanelLeftOpen />} aria-label="展开侧边栏" title="展开侧边栏（⌘B）"
                 className="size-[36px]" onClick={() => setSidebarOpen(true)} />
@@ -436,7 +469,6 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
                 </div>
               </div>
             )}
-            <div ref={sentinel} aria-hidden className="h-1 shrink-0" />
             <Composer
               api={api}
               taskId={taskId}
