@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "node:test"
-import { composerPrompt } from "../src/renderer/workbench/composer-content.ts"
+import { composerPrompt } from "../src/renderer/workbench/utils/composer-content.ts"
 import { useWorkbench, workbenchActions } from "../src/renderer/workbench/store.ts"
 import type { Activity, TaskUpdate } from "../src/shared/workbench.ts"
 

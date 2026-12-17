@@ -10,7 +10,7 @@ import { Button } from "../../components/button.tsx"
 import { DeleteDialog, type DeleteDialogHandle } from "../../components/delete-dialog.tsx"
 import { ThemeToggle } from "../../components/theme-toggle.tsx"
 import { errorText } from "../../error-text.ts"
-import { taskStatus } from "../constant.ts"
+import { taskStatus } from "../utils/constant.ts"
 import { useWorkbench } from "../store.ts"
 
 export interface WorkspaceSidebarHandle {

@@ -4,8 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { Approval, TurnChanges, TurnUsage, WorkbenchApi } from '../../../shared/workbench.ts';
 import { Button } from '../../components/button.tsx';
 import { errorText } from '../../error-text.ts';
-import { composerPrompt } from '../composer-content.ts';
-import { groupConversation } from '../conversation.ts';
+import { composerPrompt } from '../utils/composer-content.ts';
+import { groupConversation } from '../utils/conversation.ts';
 import { useWorkbench, workbenchActions } from '../store.ts';
 import type { ConversationRow } from '../types.ts';
 import { MarkdownMessage } from './markdown-message.tsx';

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Activity } from "../src/shared/workbench.ts"
-import { groupConversation, groupToolCalls, latestTurnChanges } from "../src/renderer/workbench/conversation.ts"
+import { groupConversation, groupToolCalls, latestTurnChanges } from "../src/renderer/workbench/utils/conversation.ts"
 
 test("groups tools across assistant messages and tracks the current turn", () => {
   const first: Activity = { id: "prompt-1", role: "user", text: "Read these files" }

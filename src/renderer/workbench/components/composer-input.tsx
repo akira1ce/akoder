@@ -2,7 +2,7 @@ import { File } from "lucide-react"
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react"
 import { maxClipboardFileBytes, type WorkbenchApi } from "../../../shared/workbench.ts"
 import { errorText } from "../../error-text.ts"
-import { composerSelection, fileMentionAtCaret, insertComposerParts, readComposerParts, writeComposerParts } from "../composer-content.ts"
+import { composerSelection, fileMentionAtCaret, insertComposerParts, readComposerParts, writeComposerParts } from "../utils/composer-content.ts"
 import { useWorkbench, workbenchActions } from "../store.ts"
 import type { ComposerPart, Draft } from "../types.ts"
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { nextFollowState } from "../src/renderer/workbench/scroll-follow.ts"
+import { nextFollowState } from "../src/renderer/workbench/utils/scroll-follow.ts"
 
 test("keeps following near the bottom and pauses after scrolling away", () => {
   assert.equal(nextFollowState(true, 0), true)

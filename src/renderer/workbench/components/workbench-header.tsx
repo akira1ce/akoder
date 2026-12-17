@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import type { TaskSummary } from "../../../shared/workbench.ts"
-import { taskStatus } from "../constant.ts"
+import { taskStatus } from "../utils/constant.ts"
 
 export function WorkbenchHeader({ task, leading, children }: {
   task: TaskSummary | undefined

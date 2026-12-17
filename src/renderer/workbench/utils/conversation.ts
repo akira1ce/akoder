@@ -1,5 +1,5 @@
-import type { Activity, TaskStatus, TurnChanges } from "../../shared/workbench.ts"
-import type { AssistantReply, ConversationRow, FlatConversationRow, ReplyPart, ToolGroup } from "./types.ts"
+import type { Activity, TaskStatus, TurnChanges } from "../../../shared/workbench.ts"
+import type { AssistantReply, ConversationRow, FlatConversationRow, ReplyPart, ToolGroup } from "../types.ts"
 
 export function latestTurnChanges(entries: readonly Activity[]): TurnChanges | undefined {
   for (let index = entries.length - 1; index >= 0; index--) {

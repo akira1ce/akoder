@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import type { ChangedFile, WorkbenchApi } from "../../../shared/workbench.ts"
 import { Button } from "../../components/button.tsx"
 import { errorText } from "../../error-text.ts"
-import { treeRows } from "../tree-rows.ts"
+import { treeRows } from "../utils/tree-rows.ts"
 import { PatchView } from "./patch-view.tsx"
 
 /** One letter per kind, the way `git status` reads; the Chinese label lives in the tooltip. */

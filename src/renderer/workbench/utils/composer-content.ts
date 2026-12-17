@@ -1,4 +1,4 @@
-import type { ComposerPart } from "./types.ts"
+import type { ComposerPart } from "../types.ts"
 
 export function composerPrompt(parts: readonly ComposerPart[]): string {
   return parts.map((part, index) => {

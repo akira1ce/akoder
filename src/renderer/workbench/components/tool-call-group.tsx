@@ -4,7 +4,7 @@ import {
   Search, Terminal, Trash2, Wrench,
 } from "lucide-react"
 import { CopyButton } from "../../components/copy-button.tsx"
-import { toolName, toolStatus } from "../constant.ts"
+import { toolName, toolStatus } from "../utils/constant.ts"
 import type { ToolActivity, ToolGroup } from "../types.ts"
 
 const icons = {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { treeRows } from "../src/renderer/workbench/tree-rows.ts"
+import { treeRows } from "../src/renderer/workbench/utils/tree-rows.ts"
 
 const files = (paths: string[]) => paths.map((path) => ({ path }))
 const layout = (paths: string[], open = true) =>

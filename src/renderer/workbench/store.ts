@@ -1,6 +1,6 @@
 import { create } from "zustand"
 import type { HistoryPage, TaskSummary, TaskUpdate, Workspace } from "../../shared/workbench.ts"
-import { emptyDraft } from "./constant.ts"
+import { emptyDraft } from "./utils/constant.ts"
 import type { Draft, Selection } from "./types.ts"
 
 /** A background session that needs the user's eyes while they look at something else. */
