@@ -1,6 +1,21 @@
-import { statSync } from "node:fs"
-import { isAbsolute } from "node:path"
+import { chmodSync, existsSync, statSync } from "node:fs"
+import { createRequire } from "node:module"
+import { dirname, isAbsolute, join } from "node:path"
 import { spawn, type IPty } from "node-pty"
+
+/**
+ * node-pty's spawn-helper must be executable; some installs unpack it 644, which makes
+ * posix_spawnp fail with no useful message. Fix the mode before the first spawn.
+ */
+function ensureSpawnHelper() {
+  try {
+    const root = dirname(createRequire(import.meta.url).resolve("node-pty/package.json"))
+    const helper = join(root, "prebuilds", `darwin-${process.arch}`, "spawn-helper")
+    if (existsSync(helper) && (statSync(helper).mode & 0o111) === 0) chmodSync(helper, 0o755)
+  } catch {
+    // A missing helper or a read-only install keeps the original error from spawn.
+  }
+}
 
 /** One shell per id, keyed by the id the renderer opened it with. */
 const shells = new Map<string, IPty>()
@@ -23,6 +38,7 @@ function childEnv() {
  */
 export function openTerminal(id: string, cwd: string, cols: number, rows: number, events: TerminalEvents) {
   if (shells.has(id)) return
+  ensureSpawnHelper()
   if (!isAbsolute(cwd) || !statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new Error("工作目录不存在。")
   const shell = spawn(process.env.SHELL || "/bin/zsh", [], {
     name: "xterm-256color",

@@ -102,6 +102,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     [taskId]
   );
   const task = useWorkbench((state) => state.tasks.find((item) => item.id === taskId));
+  const approval = useWorkbench((state) => (taskId ? state.views[taskId]?.approval : undefined));
   const allTasks = useWorkbench((state) => state.tasks);
   const history = useWorkbench((state) => (taskId ? state.histories[taskId]?.page : undefined));
   const latest = history && latestTurnChanges(history.entries);
@@ -247,7 +248,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape' && !event.metaKey && !event.ctrlKey && !event.altKey) {
         // Dialogs, the palette and an approval card use Escape themselves.
-        if (event.defaultPrevented || paletteOpen || diff || task?.approval || !taskId || !busy) return;
+        if (event.defaultPrevented || paletteOpen || diff || approval || !taskId || !busy) return;
         event.preventDefault();
         void api.cancelTask(taskId).catch(() => {});
         return;
@@ -279,7 +280,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [navigate, panelOpen, pending, taskId, activeTab, workspacePath, paletteOpen, diff, task?.approval, busy, api]);
+  }, [navigate, panelOpen, pending, taskId, activeTab, workspacePath, paletteOpen, diff, approval, busy, api]);
 
   useLayoutEffect(() => {
     following.current = true;
