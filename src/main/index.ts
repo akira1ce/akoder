@@ -204,6 +204,12 @@ async function start() {
   })
 
   handle("listSkills", () => listSkills())
+  handle("getAppInfo", () => ({
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+  }))
   handle("getMcp", () => readMcp(storage))
   handle("revealMcp", async () => {
     const path = mcpConfigFile(storage)

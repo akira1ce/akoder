@@ -1,4 +1,4 @@
-import { ArrowLeft, Boxes, DatabaseBackup, Palette, Plug, ScrollText, Server, UserRound } from 'lucide-react';
+import { ArrowLeft, Boxes, DatabaseBackup, Info, Palette, Plug, ScrollText, Server, UserRound } from 'lucide-react';
 import { Link, NavLink, Outlet } from 'react-router';
 import { Button } from '@render/components/button.tsx';
 import { TitleBar } from '@render/components/title-bar.tsx';
@@ -78,6 +78,15 @@ export function SettingsLayout() {
               className="aria-[current=page]:bg-accent-soft mt-1 w-full justify-start text-[13px] font-medium focus-visible:-outline-offset-2"
             >
               <NavLink to="/settings/backup">备份与迁移</NavLink>
+            </Button>
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              icon={<Info className="text-muted" />}
+              className="aria-[current=page]:bg-accent-soft mt-1 w-full justify-start text-[13px] font-medium focus-visible:-outline-offset-2"
+            >
+              <NavLink to="/settings/about">关于</NavLink>
             </Button>
           </nav>
         </div>

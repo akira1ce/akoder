@@ -4,6 +4,7 @@ import type { WorkbenchApi } from '@/shared/workbench.ts';
 import { Button } from '@render/components/button.tsx';
 import { errorText } from '@render/error-text.ts';
 import { SettingsLayout } from '@render/pages/settings/layout.tsx';
+import { AboutSettingsPage } from '@render/pages/settings/about/index.tsx';
 import { AgentSettingsPage } from '@render/pages/settings/agent/index.tsx';
 import { AppearanceSettingsPage } from '@render/pages/settings/appearance/index.tsx';
 import { BackupSettingsPage } from '@render/pages/settings/backup/index.tsx';
@@ -101,6 +102,7 @@ export function App({ api }: { api?: WorkbenchApi }) {
           <Route path="skills" element={<SkillsSettingsPage api={api} />} />
           <Route path="mcp" element={<McpSettingsPage api={api} />} />
           <Route path="backup" element={<BackupSettingsPage api={api} />} />
+          <Route path="about" element={<AboutSettingsPage api={api} />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

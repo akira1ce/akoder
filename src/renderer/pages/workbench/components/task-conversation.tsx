@@ -229,7 +229,7 @@ function ApprovalCard({ approval, api, taskId }: TaskConversationProps & { appro
           <code className="text-muted mt-0.5 block text-xs wrap-anywhere whitespace-pre-wrap">{approval.path}</code>
         </div>
       </div>
-      <PatchView patch={approval.patch} path={approval.path} className="bg-surface max-h-72 overscroll-contain text-[12px]" />
+      <PatchView patch={approval.patch} path={approval.path} className="bg-surface text-[12px]" />
       {error && (
         <p role="alert" className="text-danger px-4 pt-2 text-sm wrap-anywhere">
           {error}

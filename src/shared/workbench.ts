@@ -171,7 +171,16 @@ export interface TaskView extends TaskUpdate {
   history: HistoryPage
 }
 
+/** Versions shown on the about page. */
+export interface AppInfo {
+  version: string
+  electron: string
+  chrome: string
+  node: string
+}
+
 export interface WorkbenchApi {
+  getAppInfo(): Promise<AppInfo>
   getState(): Promise<{
     workspaces: Workspace[]
     tasks: TaskSummary[]

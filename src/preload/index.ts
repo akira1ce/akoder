@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron"
 import type { TaskUpdate, WorkbenchApi } from "@/shared/workbench.ts"
 
 const workbench: WorkbenchApi = {
+  getAppInfo: () => ipcRenderer.invoke("workbench:getAppInfo"),
   getState: () => ipcRenderer.invoke("workbench:getState"),
   addWorkspace: () => ipcRenderer.invoke("workbench:addWorkspace"),
   createTask: (workspace) => ipcRenderer.invoke("workbench:createTask", workspace),
