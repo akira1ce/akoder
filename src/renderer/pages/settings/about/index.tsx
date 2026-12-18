@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { ArrowUpRight } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import icon from '../../../../../build/icon.png';
 import type { AppInfo, WorkbenchApi } from '@/shared/workbench.ts';
 import { errorText } from '@render/error-text.ts';
 
@@ -8,7 +10,16 @@ const links = [
   ['Pi SDK', 'https://github.com/earendil-works/pi'],
 ] as const;
 
-const linkClass = 'text-focus font-medium underline underline-offset-2';
+const grid = 'border-line bg-line grid gap-px overflow-hidden rounded-xl border';
+
+function Spec({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="bg-surface px-4 py-3">
+      <dt className="text-muted font-mono text-[10px] tracking-[0.14em] uppercase">{label}</dt>
+      <dd className="mt-1 text-[13px] font-medium tabular-nums">{children ?? <span className="text-muted font-normal">…</span>}</dd>
+    </div>
+  );
+}
 
 export function AboutSettingsPage({ api }: { api: WorkbenchApi }) {
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -30,47 +41,44 @@ export function AboutSettingsPage({ api }: { api: WorkbenchApi }) {
   }, [api]);
 
   return (
-    <section aria-labelledby="settings-about" className="mx-auto w-full max-w-3xl py-5 sm:py-7">
-      <h2 id="settings-about" className="text-lg font-semibold tracking-tight">
-        关于
-      </h2>
-      <p className="text-muted mt-1 text-[13px] leading-5">本地 AI 编程工作台 —— 用自己的模型，改自己的文件，跑自己的命令。</p>
+    <section aria-labelledby="settings-about" className="mx-auto w-full max-w-3xl py-6 sm:py-8">
+      <header className="flex items-center gap-4">
+        <img src={icon} alt="" className="border-line size-14 shrink-0 rounded-2xl border" />
+        <div className="min-w-0">
+          <h2 id="settings-about" className="text-2xl font-semibold tracking-tight">
+            Akoder
+          </h2>
+          <p className="text-muted mt-1 text-[13px] leading-5">本地 AI 编程工作台 —— 用自己的模型，改自己的文件，跑自己的命令。</p>
+        </div>
+      </header>
 
-      <dl className="border-line bg-surface mt-5 grid gap-2 rounded-xl border p-4 text-[13px]">
-        {[
-          ['名称', 'Akoder'],
-          ['版本', info ? `v${info.version}` : null],
-          ['作者', 'akira1ce'],
-          ['许可证', 'MIT'],
-        ].map(([label, value]) => (
-          <div key={label} className="grid grid-cols-[5rem_1fr] gap-3">
-            <dt className="text-muted">{label}</dt>
-            <dd className={value ? 'tabular-nums' : 'text-muted'}>{value ?? '…'}</dd>
-          </div>
-        ))}
+      <dl className={`${grid} mt-7 grid-cols-3`}>
+        <Spec label="版本">{info ? `v${info.version}` : null}</Spec>
+        <Spec label="作者">akira1ce</Spec>
+        <Spec label="许可证">MIT</Spec>
       </dl>
 
-      <div className="border-line bg-surface mt-4 rounded-xl border p-4">
-        <h3 className="text-sm font-semibold">运行环境</h3>
-        <dl className="mt-3 grid gap-2 text-[13px]">
-          {[
-            ['Electron', info?.electron],
-            ['Chromium', info?.chrome],
-            ['Node.js', info?.node],
-          ].map(([label, value]) => (
-            <div key={label} className="grid grid-cols-[5rem_1fr] gap-3">
-              <dt className="text-muted">{label}</dt>
-              <dd className="tabular-nums">{value ?? '…'}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
+      <h3 className="text-muted mt-7 font-mono text-[10px] tracking-[0.14em] uppercase">运行环境</h3>
+      <dl className={`${grid} mt-2 grid-cols-3`}>
+        <Spec label="Electron">{info?.electron}</Spec>
+        <Spec label="Chromium">{info?.chrome}</Spec>
+        <Spec label="Node.js">{info?.node}</Spec>
+      </dl>
 
-      <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+      <ul className="border-line divide-line divide-y mt-7 overflow-hidden rounded-xl border">
         {links.map(([label, href]) => (
           <li key={href}>
-            <a href={href} target="_blank" rel="noreferrer" className={linkClass}>
-              {label}
+            <a
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:bg-surface group flex items-center justify-between gap-3 px-4 py-3 text-[13px] focus-visible:-outline-offset-2"
+            >
+              <span className="font-medium">{label}</span>
+              <span className="text-muted flex min-w-0 items-center gap-1 font-mono text-[11px]">
+                <span className="truncate">{href.replace('https://', '')}</span>
+                <ArrowUpRight size={13} aria-hidden="true" className="shrink-0" />
+              </span>
             </a>
           </li>
         ))}
