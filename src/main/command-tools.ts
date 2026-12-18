@@ -19,6 +19,8 @@ const bash = "/bin/bash"
 const systemBins = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
 const brewPrefixes = ["/opt/homebrew", "/usr/local"]
 const maxTimeout = 120
+/** Approved commands really run, so a slow asset import or install gets longer than a sandboxed check. */
+const maxWritableTimeout = 600
 const outputLimit = Buffer.from("\n[命令输出已截断]\n")
 
 /** Credential stores a generated command has no business reading. */
@@ -177,11 +179,17 @@ function sandboxedOperations(workspace: string, { gitPath, gitQuery }: SandboxOp
   }
 }
 
-export function createCommandTools(workspace: string): ToolDefinition[] {
+type CommandApproval = (command: string, signal: AbortSignal | undefined) => Promise<boolean>
+
+export function createCommandTools(workspace: string, approve: CommandApproval): ToolDefinition[] {
   if (process.platform !== "darwin" || !existsSync(sandbox)) return []
   const gitPath = gitBinary()
   const shell = createBashToolDefinition(workspace, {
     operations: sandboxedOperations(workspace, { gitPath }), exposeSessionEnvironment: false,
+  })
+  // Writable runs use the user's real environment (HOME, PATH, network) outside the sandbox.
+  const writable = createBashToolDefinition(workspace, {
+    operations: createLocalBashOperations({ shellPath: bash }), exposeSessionEnvironment: false,
   })
   const git = gitPath && createBashToolDefinition(workspace, {
     operations: sandboxedOperations(workspace, { gitPath, gitQuery: true }), exposeSessionEnvironment: false,
@@ -189,13 +197,25 @@ export function createCommandTools(workspace: string): ToolDefinition[] {
   return [
     defineTool({
       ...shell,
-      description: `Run a command for up to ${maxTimeout} seconds with read-only access to the project, no network, and a writable temporary directory in TMPDIR. Configure generated output to use TMPDIR. The workspace is read-only here, so commands cannot change files or the Git repository: use write/edit/delete/move to change files, and leave committing to the user.`,
+      description: `Run a command for up to ${maxTimeout} seconds. By default it has read-only access to the project, no network, and a writable temporary directory in TMPDIR; the workspace cannot be changed that way. When a command must write to the workspace or use the network (generating assets, copying binaries, installs, builds, commits), pass writable: true: it then waits for the user to approve running it outside the sandbox in their real shell.`,
       promptGuidelines: [
         "Use bash to run checks, tests, or builds in the read-only workspace. Write generated output to TMPDIR.",
-        "Do not run Git commands that modify the repository (add, commit, checkout, reset, stash, branch): the workspace is read-only. Tell the user to commit themselves, in their editor or terminal.",
+        "When a command has to write files in the workspace or reach the network, call bash with writable: true and tell the user what it will do; they approve before it runs outside the sandbox. Do not use it for Git commands that modify the repository unless the user asked for that commit.",
       ],
+      parameters: Type.Object({
+        command: Type.String({ description: "Shell command to execute" }),
+        timeout: Type.Optional(Type.Number({ description: "Timeout in seconds (optional)" })),
+        writable: Type.Optional(Type.Boolean({
+          description: "Run outside the sandbox in the user's real shell after approval; needed to write workspace files or use the network",
+        })),
+      }),
       async execute(id, args, signal, onUpdate, context) {
-        const result = await shell.execute(id, args, signal, onUpdate, context)
+        if (args.writable) {
+          if (!(await approve(args.command, signal))) throw new Error("用户拒绝了这条命令。")
+          const timeout = Math.min(args.timeout ?? maxWritableTimeout, maxWritableTimeout)
+          return writable.execute(id, { command: args.command, timeout }, signal, onUpdate, context)
+        }
+        const result = await shell.execute(id, { command: args.command, timeout: args.timeout }, signal, onUpdate, context)
         return explainReadOnlyDenial(result)
       },
     }),

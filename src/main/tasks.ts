@@ -750,7 +750,8 @@ export class Tasks {
     const customTools = [
       ...createFileTools(task.workspace, (change, signal) => this.approve(task, change, signal),
         (change) => task.turn?.commits.push(change), this.attachmentDirectory(task.id), [userSkillsDirectory]),
-      ...createCommandTools(task.workspace),
+      ...createCommandTools(task.workspace, (command, signal) =>
+        this.approve(task, { kind: "command", path: command, patch: command }, signal)),
     ]
     const { session } = await createAgentSession({
       cwd: task.workspace, agentDir, modelRuntime: runtime, model,
@@ -925,7 +926,7 @@ export class Tasks {
     }
   }
 
-  private async approve(task: Task, change: Omit<Approval, "id">, toolSignal: AbortSignal | undefined) {
+  private async approve(task: Task, change: Omit<Approval, "id" | "kind"> & { kind?: Approval["kind"] }, toolSignal: AbortSignal | undefined) {
     const runSignal = task.controller?.signal
     if (!runSignal) return false
     const signal = toolSignal ? AbortSignal.any([runSignal, toolSignal]) : runSignal
@@ -938,9 +939,10 @@ export class Tasks {
       }
     }
     task.writing = true
-    if (task.autoApprove) return true
+    // Running a command outside the sandbox can do anything; it never skips the approval prompt.
+    if (task.autoApprove && (change.kind ?? "file") === "file") return true
     const { promise: decision, resolve } = Promise.withResolvers<boolean>()
-    const request = { ...change, id: randomUUID() }
+    const request: Approval = { kind: "file", ...change, id: randomUUID() }
     const settle = (approved: boolean) => {
       if (task.pending?.request !== request) return
       signal.removeEventListener("abort", abort)

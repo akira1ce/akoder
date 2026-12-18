@@ -1,5 +1,5 @@
 import * as HoverCard from '@animate-ui/react/primitives/radix-ui/hover-card';
-import { Check, Copy, FileDiff, GitBranch, LoaderCircle } from 'lucide-react';
+import { Check, Copy, FileDiff, GitBranch, LoaderCircle, Terminal } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Approval, TurnChanges, TurnUsage, WorkbenchApi } from '@/shared/workbench.ts';
 import { Button } from '@render/components/button.tsx';
@@ -220,16 +220,44 @@ function ApprovalCard({ approval, api, taskId }: TaskConversationProps & { appro
     }
   }
 
+  const command = approval.kind === 'command';
+
   return (
-    <section aria-label="确认文件改动" className="border-line bg-canvas mt-5 overflow-hidden rounded-lg border">
+    <section
+      aria-label={command ? '确认运行命令' : '确认文件改动'}
+      className="border-line bg-canvas mt-5 overflow-hidden rounded-lg border"
+    >
       <div className="border-line flex items-center gap-2.5 border-b px-3 py-2.5">
-        <FileDiff size={17} className="text-warning shrink-0" />
+        {command ? (
+          <Terminal size={17} className="text-warning shrink-0" aria-hidden="true" />
+        ) : (
+          <FileDiff size={17} className="text-warning shrink-0" aria-hidden="true" />
+        )}
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold">确认文件改动</h2>
-          <code className="text-muted mt-0.5 block text-xs wrap-anywhere whitespace-pre-wrap">{approval.path}</code>
+          <h2 className="text-sm font-semibold">{command ? '确认运行命令' : '确认文件改动'}</h2>
+          {command ? (
+            <p className="text-muted mt-0.5 text-xs">将在真实 shell 中执行，不受沙箱限制</p>
+          ) : (
+            <code className="text-muted mt-0.5 block text-xs wrap-anywhere whitespace-pre-wrap">{approval.path}</code>
+          )}
         </div>
       </div>
-      <PatchView patch={approval.patch} path={approval.path} className="bg-surface text-[12px]" />
+      {command ? (
+        <>
+          <pre
+            tabIndex={0}
+            aria-label="命令"
+            className="bg-surface max-h-72 overflow-auto px-3 py-2.5 font-mono text-[12px] leading-5 whitespace-pre-wrap wrap-anywhere focus-visible:-outline-offset-2"
+          >
+            {approval.path}
+          </pre>
+          <p className="text-warning px-3 py-2.5 text-xs leading-5">
+            这条命令可以写入工作区、访问网络和执行任意操作，不是只读沙箱。确认命令内容后再允许。
+          </p>
+        </>
+      ) : (
+        <PatchView patch={approval.patch} path={approval.path} className="bg-surface text-[12px]" />
+      )}
       {error && (
         <p role="alert" className="text-danger px-4 pt-2 text-sm wrap-anywhere">
           {error}
@@ -239,22 +267,22 @@ function ApprovalCard({ approval, api, taskId }: TaskConversationProps & { appro
         <Button
           variant="outline"
           disabled={pending}
-          title="拒绝修改（Esc）"
+          title={command ? '拒绝运行（Esc）' : '拒绝修改（Esc）'}
           onClick={() => {
             void decide(false);
           }}
         >
-          拒绝修改
+          {command ? '拒绝运行' : '拒绝修改'}
           <kbd className="text-muted text-xs font-normal">Esc</kbd>
         </Button>
         <Button
           disabled={pending}
-          title="允许改动（⌘/Ctrl + Enter）"
+          title={command ? '允许运行（⌘/Ctrl + Enter）' : '允许改动（⌘/Ctrl + Enter）'}
           onClick={() => {
             void decide(true);
           }}
         >
-          允许改动
+          {command ? '允许执行' : '允许改动'}
           <kbd className="text-xs font-normal opacity-70">⌘⏎</kbd>
         </Button>
       </div>

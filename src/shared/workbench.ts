@@ -60,6 +60,8 @@ export type Theme = "light" | "dark" | "system"
 
 export interface Approval {
   id: string
+  /** A file change shows its patch; a command shows the command and warns it runs outside the sandbox. */
+  kind: "file" | "command"
   path: string
   patch: string
 }

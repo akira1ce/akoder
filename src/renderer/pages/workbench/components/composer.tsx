@@ -264,7 +264,7 @@ export function Composer({ api, taskId, above, aboveVisible = true }: ComposerPr
               自动批准
             </Button>
           )}
-          {active && (
+          {active && !canSteer ? (
             <Button
               htmlType="button"
               variant="outline"
@@ -278,16 +278,17 @@ export function Composer({ api, taskId, above, aboveVisible = true }: ComposerPr
                 void submit('cancel');
               }}
             />
+          ) : (
+            <Button
+              htmlType="submit"
+              size="sm"
+              icon={<ArrowUp className="size-[17px]" strokeWidth={2.3} />}
+              aria-label={actionLabel}
+              title={actionLabel}
+              className="ml-auto rounded-full"
+              disabled={!canSend}
+            />
           )}
-          <Button
-            htmlType="submit"
-            size="sm"
-            icon={<ArrowUp className="size-[17px]" strokeWidth={2.3} />}
-            aria-label={actionLabel}
-            title={actionLabel}
-            className={active ? 'rounded-full' : 'ml-auto rounded-full'}
-            disabled={active ? !canSteer : !canSend}
-          />
         </div>
       </form>
     </footer>
