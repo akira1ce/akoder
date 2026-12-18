@@ -242,9 +242,16 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     remember(sidebarOpenKey, sidebarOpen ? '1' : '0');
   }, [sidebarOpen]);
 
-  // ⌘B toggles the sidebar, ⌘L the right panel, ⌘, opens settings.
+  // ⌘B toggles the sidebar, ⌘L the right panel, ⌘, opens settings, Esc stops the running task.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        // Dialogs, the palette and an approval card use Escape themselves.
+        if (event.defaultPrevented || paletteOpen || diff || task?.approval || !taskId || !busy) return;
+        event.preventDefault();
+        void api.cancelTask(taskId).catch(() => {});
+        return;
+      }
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       const key = event.key.toLowerCase();
       if (key === 'k') {
@@ -272,7 +279,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [navigate, panelOpen, pending, taskId, activeTab, workspacePath]);
+  }, [navigate, panelOpen, pending, taskId, activeTab, workspacePath, paletteOpen, diff, task?.approval, busy, api]);
 
   useLayoutEffect(() => {
     following.current = true;
