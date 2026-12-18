@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type ITheme } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { WorkbenchApi } from '@/shared/workbench.ts';
@@ -60,6 +61,21 @@ const palettes: Record<'light' | 'dark', ITheme> = {
   },
 };
 
+/** Terminal output is untrusted: only http(s) links are allowed to leave the app. */
+function openExternal(uri: string) {
+  try {
+    const url = new URL(uri);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+    const anchor = document.createElement('a');
+    anchor.href = url.href;
+    anchor.target = '_blank';
+    anchor.rel = 'noreferrer noopener';
+    anchor.click();
+  } catch {
+    // Not a usable URL; ignore it.
+  }
+}
+
 interface TerminalPanelProps {
   api: WorkbenchApi;
   /** Shell working directory: the workspace of the session showing the panel. */
@@ -88,9 +104,11 @@ export function TerminalPanel({ api, cwd, hidden }: TerminalPanelProps) {
       // xterm 6 draws its own scrollbar and takes its width from here; 14px (the default) eats a column.
       overviewRuler: { width: 6 },
       theme: palettes[currentTheme()],
+      linkHandler: { activate: (_event, text) => openExternal(text) },
     });
     const fit = new FitAddon();
     pty.loadAddon(fit);
+    pty.loadAddon(new WebLinksAddon((_event, uri) => openExternal(uri)));
     pty.open(element);
     fit.fit();
     terminal.current = pty;
