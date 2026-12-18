@@ -58,6 +58,16 @@ export function Composer({ api, taskId, above, aboveVisible = true }: ComposerPr
     }
   }
 
+  async function steerQueued(mode: 'steer' | 'followUp', text: string) {
+    if (!taskId) return;
+    try {
+      workbenchActions.receiveTask(await api.removeQueuedTask(taskId, mode, text));
+      workbenchActions.receiveTask(await api.steerTask(taskId, text, 'steer'));
+    } catch (cause) {
+      workbenchActions.updateDraft(taskId, { error: errorText(cause, '无法插入指令。') });
+    }
+  }
+
   async function toggleAutoApprove() {
     if (!taskId) return;
     try {
@@ -151,7 +161,19 @@ export function Composer({ api, taskId, above, aboveVisible = true }: ComposerPr
                 <span className="min-w-0 flex-1 truncate" title={item.text}>
                   {item.text}
                 </span>
-                {item.mode === 'steer' && (
+                {item.mode === 'followUp' ? (
+                  <button
+                    type="button"
+                    aria-label={`插一句：${item.text}`}
+                    title="在下一个步骤插入当前轮"
+                    onClick={() => {
+                      void steerQueued(item.mode, item.text);
+                    }}
+                    className="text-muted hover:text-ink shrink-0 rounded px-1.5 py-0.5 text-[11px] not-disabled:hover:bg-accent-soft opacity-0 group-focus-within/queued:opacity-100 group-hover/queued:opacity-100 focus-visible:opacity-100 focus-visible:-outline-offset-1"
+                  >
+                    插一句
+                  </button>
+                ) : (
                   <span className="text-muted/80 shrink-0 text-[11px] opacity-0 group-focus-within/queued:opacity-100 group-hover/queued:opacity-100">
                     插一句
                   </span>
@@ -186,7 +208,6 @@ export function Composer({ api, taskId, above, aboveVisible = true }: ComposerPr
           taskId={taskId}
           draft={draft}
           disabled={!canEdit}
-          active={active}
           canSend={canSend || canSteer}
         />
         {draft.error && (
