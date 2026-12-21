@@ -134,11 +134,21 @@ export function QuestionNav({
 
   if (!questions.length) return null;
 
+  // Fade the edge of the rail while there are earlier/later questions, hinting the rail scrolls.
+  const activeIndex = questions.findIndex((question) => question.id === activeId);
+  const fadeUp = activeIndex > 0;
+  const fadeDown = activeIndex >= 0 && activeIndex < questions.length - 1;
+  const fade = 32;
+  const mask = fadeUp || fadeDown
+    ? `linear-gradient(to bottom, ${fadeUp ? 'transparent' : '#000'} 0, #000 ${fadeUp ? `${fade}px` : '0'}, #000 calc(100% - ${fadeDown ? `${fade}px` : '0'}), ${fadeDown ? 'transparent' : '#000'} 100%)`
+    : undefined;
+
   return (
     <nav
       ref={nav}
       aria-label="历史问题"
-      className="absolute top-1/2 left-2 z-20 flex max-h-[60vh] w-8 -translate-y-1/2 flex-col items-start gap-0.5 overflow-y-auto px-1 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      style={{ maskImage: mask, WebkitMaskImage: mask }}
+      className="absolute top-1/2 left-2 z-20 flex max-h-[50vh] w-8 -translate-y-1/2 [scrollbar-width:none] flex-col items-start gap-0.5 overflow-y-auto px-1 py-2 [&::-webkit-scrollbar]:hidden"
     >
       {questions.map((question) => {
         const active = question.id === activeId;
@@ -169,7 +179,7 @@ export function QuestionNav({
                 side="right"
                 align="center"
                 sideOffset={8}
-                className="border-line bg-canvas z-50 max-h-64 max-w-72 overflow-y-auto overscroll-contain rounded-lg border px-2.5 py-2 text-xs leading-5 wrap-anywhere shadow-lg whitespace-pre-wrap"
+                className="border-line bg-canvas z-50 max-h-64 max-w-72 overflow-y-auto overscroll-contain rounded-lg border px-2.5 py-2 text-xs leading-5 wrap-anywhere whitespace-pre-wrap shadow-lg"
               >
                 {question.text}
               </HoverCard.Content>

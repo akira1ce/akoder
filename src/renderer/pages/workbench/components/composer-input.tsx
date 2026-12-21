@@ -18,9 +18,11 @@ interface ComposerInputProps {
   draft: Draft;
   disabled: boolean;
   canSend: boolean;
+  /** With an empty input, Cmd/Ctrl+Enter inserts the last queued instruction. */
+  onSteerQueued?: () => void;
 }
 
-export function ComposerInput({ api, taskId, draft, disabled, canSend }: ComposerInputProps) {
+export function ComposerInput({ api, taskId, draft, disabled, canSend, onSteerQueued }: ComposerInputProps) {
   const editor = useRef<HTMLDivElement>(null);
   const rendered = useRef<ComposerPart[]>(null);
   const composing = useRef(false);
@@ -119,7 +121,13 @@ export function ComposerInput({ api, taskId, draft, disabled, canSend }: Compose
         return;
       }
     }
-    if (event.key !== 'Enter' || event.shiftKey || !canSend) return;
+    if (event.key !== 'Enter' || event.shiftKey) return;
+    if ((event.metaKey || event.ctrlKey) && !canSend && onSteerQueued) {
+      event.preventDefault();
+      onSteerQueued();
+      return;
+    }
+    if (!canSend) return;
     event.preventDefault();
     event.currentTarget.closest('form')?.requestSubmit();
   }

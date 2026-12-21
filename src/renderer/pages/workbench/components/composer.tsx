@@ -48,6 +48,7 @@ export function Composer({ api, taskId, above, aboveVisible = true }: ComposerPr
     ...(queue?.steering ?? []).map((text) => ({ text, mode: 'steer' as const })),
   ];
   const actionLabel = active ? '排到本轮结束后' : '发送指令';
+  const lastFollowUp = queue?.followUp.at(-1);
 
   async function removeQueued(mode: 'steer' | 'followUp', text: string) {
     if (!taskId) return;
@@ -209,6 +210,13 @@ export function Composer({ api, taskId, above, aboveVisible = true }: ComposerPr
           draft={draft}
           disabled={!canEdit}
           canSend={canSend || canSteer}
+          onSteerQueued={
+            active && !prompt && lastFollowUp
+              ? () => {
+                  void steerQueued('followUp', lastFollowUp);
+                }
+              : undefined
+          }
         />
         {draft.error && (
           <p role="alert" className="text-danger px-4 pb-2 text-sm wrap-anywhere">
