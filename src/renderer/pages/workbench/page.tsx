@@ -190,9 +190,31 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
     });
   }, []);
 
+  const resumeFollowing = useCallback(() => {
+    following.current = true;
+    if (scrollFrame.current !== null) {
+      cancelAnimationFrame(scrollFrame.current);
+      scrollFrame.current = null;
+    }
+    if (showJumpRef.current) {
+      showJumpRef.current = false;
+      setShowJump(false);
+    }
+    scrollToLatest();
+  }, [scrollToLatest]);
+
   const jumpToBottom = useCallback(() => {
     const element = viewport.current;
     if (!element) return;
+    following.current = true;
+    if (scrollFrame.current !== null) {
+      cancelAnimationFrame(scrollFrame.current);
+      scrollFrame.current = null;
+    }
+    if (showJumpRef.current) {
+      showJumpRef.current = false;
+      setShowJump(false);
+    }
     element.scrollTo({
       top: element.scrollHeight,
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
@@ -561,6 +583,7 @@ export function WorkbenchPage({ api }: { api: WorkbenchApi }) {
             <Composer
               api={api}
               taskId={taskId}
+              onSent={resumeFollowing}
               aboveVisible={showJump}
               above={
                 <Button

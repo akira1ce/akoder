@@ -20,9 +20,11 @@ interface ComposerProps {
   /** Floating above the footer without taking part in its layout. */
   above?: ReactNode;
   aboveVisible?: boolean;
+  /** A message was submitted; the conversation should follow the new content again. */
+  onSent?: () => void;
 }
 
-export function Composer({ api, taskId, above, aboveVisible = true }: ComposerProps) {
+export function Composer({ api, taskId, above, aboveVisible = true, onSent }: ComposerProps) {
   const status = useWorkbench((state) => (taskId ? state.views[taskId]?.status : undefined));
   const model = useWorkbench((state) => (taskId ? (state.views[taskId]?.model ?? null) : null));
   const autoApprove = useWorkbench((state) => (taskId ? (state.views[taskId]?.autoApprove ?? false) : false));
@@ -64,6 +66,7 @@ export function Composer({ api, taskId, above, aboveVisible = true }: ComposerPr
     try {
       workbenchActions.receiveTask(await api.removeQueuedTask(taskId, mode, text));
       workbenchActions.receiveTask(await api.steerTask(taskId, text, 'steer'));
+      onSent?.();
     } catch (cause) {
       workbenchActions.updateDraft(taskId, { error: errorText(cause, '无法插入指令。') });
     }
@@ -108,9 +111,11 @@ export function Composer({ api, taskId, above, aboveVisible = true }: ComposerPr
         const result = active ? await api.steerTask(taskId, prompt, 'followUp') : await api.runTask(taskId, prompt);
         workbenchActions.receiveTask(result);
         workbenchActions.updateDraft(taskId, { parts: [] });
+        onSent?.();
       } else if (action === 'steer') {
         workbenchActions.receiveTask(await api.steerTask(taskId, prompt, 'steer'));
         workbenchActions.updateDraft(taskId, { parts: [] });
+        onSent?.();
       } else {
         await api.cancelTask(taskId);
       }
